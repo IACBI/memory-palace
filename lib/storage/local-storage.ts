@@ -437,7 +437,12 @@ export class LocalStorageAdapter implements StorageAdapter {
     }
 
     const data = validatePalaceData(parsed);
-    if (data) return { data, repairs: [] };
+    if (data) {
+      // The damage has been repaired over there, and that copy may be the only
+      // original left.
+      this.followingCopy = null;
+      return { data, repairs: [] };
+    }
 
     const salvaged = salvagePalaceData(parsed);
     if (!salvaged) {

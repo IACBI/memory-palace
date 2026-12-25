@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectEditor } from "@/components/editor/ObjectEditor";
 import { EMPTY_HISTORY } from "@/lib/history";
-import { STORAGE_KEY } from "@/lib/storage/local-storage";
+import { backupKeys, STORAGE_KEY } from "@/lib/storage/local-storage";
 import { usePalaceStore } from "@/lib/store";
 import { useToastStore } from "@/lib/toast-store";
 import type { PalaceData } from "@/lib/types";
@@ -83,5 +83,7 @@ describe("another tab saving under an open editor", () => {
 
     expect(store().rooms).toHaveLength(2);
     expect(localStorage.getItem(STORAGE_KEY)).toContain("Their room");
+    const copies = backupKeys().map((key) => localStorage.getItem(key));
+    expect(copies.join()).toContain("base plus my words");
   });
 });

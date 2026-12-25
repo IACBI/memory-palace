@@ -200,10 +200,18 @@ function makeActivity(
  * a room, or is behind on one, was written by a tab that never knew about it:
  * one still running a build from before saves were checked for conflicts.
  *
+ * Work built on ours also carries our newest log entry, which is what gives
+ * away a stale tab that has since edited the same record.
+ *
  * An undo in the other tab looks the same. That costs an offer nobody needed,
  * which is the cheaper of the two mistakes.
  */
 function hasUnexplainedLoss(mine: PalaceData, theirs: PalaceData): boolean {
+  const newest = mine.activity.at(0);
+  if (newest && !theirs.activity.some(({ id }) => id === newest.id)) {
+    return true;
+  }
+
   const targetsOf = (kind: ActivityKind) =>
     new Set(
       theirs.activity
@@ -415,6 +423,11 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
           status === "error" ||
           hasUnexplainedLoss(mine, theirs));
       persistence.cancel();
+      // The offer below lives in memory, and a hidden page may never be shown
+      // again.
+      if (wouldLose && document.visibilityState === "hidden") {
+        void adapter.keepCopy(mine);
+      }
 
       set((state) => ({
         ...theirs,

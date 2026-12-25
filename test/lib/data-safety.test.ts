@@ -115,9 +115,11 @@ describe("two tabs on one palace", () => {
     stopFollowing = followOtherTabs();
     store().createRoom({ name: "Mine" });
     await settle();
-    await saveFromAnotherTab(
-      makePalaceData({ rooms: [...store().rooms, makeRoom()] }),
-    );
+    const shared = stored();
+    await saveFromAnotherTab({
+      ...shared,
+      rooms: [...shared.rooms, makeRoom()],
+    });
 
     expect(store().undo()).toBeNull();
     expect(store().rooms).toHaveLength(3);
@@ -154,6 +156,43 @@ describe("two tabs on one palace", () => {
     expect(useToastStore.getState().toasts).toHaveLength(1);
     store().undo();
     expect(store().objects[0].content).toBe("an hour of writing");
+  });
+
+  it("offers back an edit when a stale tab then edits the same note", async () => {
+    stopFollowing = followOtherTabs();
+    const note = makeObject({ roomId: room.id, content: "old" });
+    const before = makePalaceData({ rooms: [room], objects: [note] });
+    put(before);
+    await store().hydrate();
+    store().updateObject(note.id, { content: "an hour of writing" });
+    await settle();
+
+    await saveFromAnotherTab({
+      ...before,
+      objects: [{ ...note, pinned: true, updatedAt: new Date().toISOString() }],
+      activity: [makeActivity({ targetId: note.id })],
+    });
+
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    store().undo();
+    expect(store().objects[0].content).toBe("an hour of writing");
+  });
+
+  it("keeps both originals when the other tab repaired one in between", async () => {
+    stopFollowing = followOtherTabs();
+    const damaged = (mark: string) =>
+      ({
+        ...makePalaceData({ rooms: [room] }),
+        activity: [{ kind: "future", mark }],
+      }) as unknown as PalaceData;
+    await saveFromAnotherTab(damaged("first"));
+    await saveFromAnotherTab(makePalaceData({ rooms: [room] }));
+    await saveFromAnotherTab(damaged("second"));
+
+    const copies = backupKeys().map((key) => window.localStorage.getItem(key));
+    expect(copies).toHaveLength(2);
+    expect(copies[0]).toContain("first");
+    expect(copies[1]).toContain("second");
   });
 
   it("offers back a connection that a stale tab never knew about", async () => {
