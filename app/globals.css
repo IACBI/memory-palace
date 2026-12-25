@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A phone held sideways: wide enough for one row, too short for two. */
+@custom-variant short (@media (max-height: 30rem) and (min-width: 35rem));
+
 /*
  * Memory Palace — "Eşik" (threshold).
  *

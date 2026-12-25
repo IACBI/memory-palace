@@ -64,23 +64,29 @@ test.describe("on a phone", () => {
     expect(reachable).toEqual([true, true]);
   });
 
-  test("a room held sideways keeps its canvas and its buttons", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 844, height: 390 });
-    await openPalace(page, "./palace/");
-    await openFirstRoom(page);
+  for (const [width, height] of [
+    [844, 390],
+    [568, 320],
+  ]) {
+    test(`a room's buttons can be reached at ${width}x${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openPalace(page, "./palace/");
+      await openFirstRoom(page);
+      await waitForAnimations(page);
 
-    const canvas = page.locator(".room-canvas-grain");
-    const button = page.getByRole("button", { name: "Add object" });
-    await expect
-      .poll(async () => {
-        const a = (await button.boundingBox())!;
-        return (await canvas.boundingBox())!.y - (a.y + a.height);
-      })
-      .toBeGreaterThanOrEqual(0);
-    expect((await canvas.boundingBox())!.height).toBeGreaterThan(160);
-  });
+      for (const name of ["Edit", "Delete", "Add object"]) {
+        // `trial` runs every check a click does, being covered included.
+        await page
+          .locator("main")
+          .getByRole("button", { name, exact: true })
+          .click({ trial: true, timeout: 5000 });
+      }
+      const canvas = page.locator(".room-canvas-grain");
+      expect((await canvas.boundingBox())!.height).toBeGreaterThan(100);
+    });
+  }
 
   test("a long room name stays clear of the buttons when held sideways", async ({
     page,

@@ -349,7 +349,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden />
           Palace
         </Link>
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-4 short:flex-nowrap">
           <div className="flex min-w-0 items-center gap-3.5">
             <span
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
@@ -366,7 +366,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
               />
             </span>
             <div className="min-w-0">
-              <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-balance wrap-break-word text-text sm:text-3xl [@media(max-height:30rem)]:line-clamp-1 [@media(max-height:30rem)]:text-2xl">
+              <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-balance wrap-break-word text-text sm:text-3xl short:line-clamp-1 short:text-2xl">
                 {room.name}
               </h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted">
@@ -379,7 +379,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
               </p>
             </div>
           </div>
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2 short:shrink-0 short:flex-nowrap">
             <Button variant="ghost" onClick={() => setEditOpen(true)}>
               <Pencil size={14} strokeWidth={1.75} aria-hidden />
               Edit
