@@ -1,4 +1,4 @@
-import { GRID_COLS, GRID_ROWS } from "@/lib/layout";
+import { GRID_COLS, GRID_ROWS, MAX_GRID_ROWS } from "@/lib/layout";
 import { newId } from "@/lib/id";
 import { isSafeHref } from "@/lib/storage/url";
 import type { PalaceData, Room } from "@/lib/types";
@@ -65,7 +65,7 @@ export function repairPalaceData(input: PalaceData): RepairResult {
     const w = clamp(Math.round(room.position.w) || 1, 1, GRID_COLS);
     const h = clamp(Math.round(room.position.h) || 1, 1, GRID_ROWS);
     const x = clamp(Math.round(room.position.x), 0, GRID_COLS - w);
-    const y = clamp(Math.round(room.position.y), 0, GRID_ROWS - h);
+    const y = clamp(Math.round(room.position.y), 0, MAX_GRID_ROWS - h);
     const moved =
       x !== room.position.x ||
       y !== room.position.y ||
@@ -140,7 +140,8 @@ export function repairPalaceData(input: PalaceData): RepairResult {
   // --- Connections: both ends must exist, no self-links, no duplicates ---
   const objectIds = new Set(objects.map((o) => o.id));
   const seenPairs = new Set<string>();
-  const connections = input.connections.filter((connection) => {
+  const seenConnectionIds = new Set<string>();
+  const connections = input.connections.flatMap((connection) => {
     const ok =
       objectIds.has(connection.fromId) &&
       objectIds.has(connection.toId) &&
@@ -150,7 +151,7 @@ export function repairPalaceData(input: PalaceData): RepairResult {
         kind: "broken-connection",
         detail: "A connection referenced an object that isn't in the file.",
       });
-      return false;
+      return [];
     }
     const pair = [connection.fromId, connection.toId].sort().join("::");
     if (seenPairs.has(pair)) {
@@ -159,10 +160,20 @@ export function repairPalaceData(input: PalaceData): RepairResult {
         detail:
           "A duplicate connection between the same two objects was dropped.",
       });
-      return false;
+      return [];
     }
     seenPairs.add(pair);
-    return true;
+
+    // Removal is by id, so two connections sharing one would vanish together.
+    if (seenConnectionIds.has(connection.id)) {
+      repairs.push({
+        kind: "duplicate-id",
+        detail: "Two connections shared an id; one was given a new one.",
+      });
+      return [{ ...connection, id: newId() }];
+    }
+    seenConnectionIds.add(connection.id);
+    return [connection];
   });
 
   // --- Activity: capped, and only pointing at things that exist ---

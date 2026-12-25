@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   MOD,
   SHORTCUT_GROUPS,
+  hasCommandModifier,
   isApplePlatform,
+  isComposingText,
   isEditingText,
   isHelpKey,
   resolveChord,
@@ -140,5 +142,23 @@ describe("the shortcut reference", () => {
     );
     expect(chords).toContain(`${MOD}+Z`);
     expect(chords).toContain(`${MOD}+Shift+Z`);
+  });
+});
+
+describe("keys a canvas must leave alone", () => {
+  const none = { ctrlKey: false, metaKey: false, altKey: false };
+
+  it("recognises the browser's and the OS's chords", () => {
+    expect(hasCommandModifier(none)).toBe(false);
+    for (const key of ["ctrlKey", "metaKey", "altKey"]) {
+      expect(hasCommandModifier({ ...none, [key]: true })).toBe(true);
+    }
+  });
+
+  it("recognises a key that belongs to an input method", () => {
+    expect(isComposingText({ isComposing: false, keyCode: 13 })).toBe(false);
+    expect(isComposingText({ isComposing: true, keyCode: 13 })).toBe(true);
+    // Safari reports the confirming Enter after the composition has ended.
+    expect(isComposingText({ isComposing: false, keyCode: 229 })).toBe(true);
   });
 });

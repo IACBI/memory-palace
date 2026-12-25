@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePalaceStore } from "@/lib/store";
+import { followOtherTabs, usePalaceStore } from "@/lib/store";
+import { backupKeys } from "@/lib/storage/local-storage";
+import { downloadStored } from "@/lib/storage/download";
+import { toast } from "@/lib/toast-store";
 import {
   applyDisplayPrefs,
   toDisplayPrefs,
@@ -21,10 +24,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const hydrate = usePalaceStore((state) => state.hydrate);
   const settings = usePalaceStore((state) => state.settings);
   const hydrationState = usePalaceStore((state) => state.hydrationState);
+  const repairs = usePalaceStore((state) => state.repairs);
 
   useEffect(() => {
     void hydrate();
+    return followOtherTabs();
   }, [hydrate]);
+
+  useEffect(() => {
+    if (repairs.length === 0) return;
+    const rest = repairs.length - 1;
+    toast({
+      message: `Part of your saved palace was damaged and had to be repaired. ${repairs[0]}${
+        rest > 0 ? ` And ${rest} more.` : ""
+      } The original was kept.`,
+      variant: "error",
+      duration: Number.POSITIVE_INFINITY,
+      action: {
+        label: "Download original",
+        onClick: () => {
+          const newest = backupKeys().at(-1);
+          if (newest) downloadStored(newest);
+        },
+      },
+    });
+  }, [repairs]);
 
   useEffect(() => {
     // Before hydration the inline <head> script owns these attributes; writing

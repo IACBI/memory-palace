@@ -15,8 +15,12 @@ import { InstallApp } from "@/components/settings/InstallApp";
 import { Switch } from "@/components/ui/Switch";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { cn } from "@/lib/cn";
-import { validatePalaceData } from "@/lib/storage/local-storage";
-import { repairPalaceData, type RepairResult } from "@/lib/storage/repair";
+import {
+  backupKeys,
+  salvagePalaceData,
+  type SalvageResult,
+} from "@/lib/storage/local-storage";
+import { downloadStored, downloadText } from "@/lib/storage/download";
 import {
   ACCENTS,
   ACCENT_META,
@@ -28,10 +32,15 @@ import {
 import { toast } from "@/lib/toast-store";
 
 /**
- * Import ceilings. A palace larger than this cannot fit in localStorage
- * anyway, so refusing early beats freezing the tab and then failing to save.
+ * Import ceilings, so an unusable file is refused before it freezes the tab.
+ *
+ * The two sizes are different units on purpose. A file is indented UTF-8, while
+ * localStorage counts the UTF-16 units of the compact form — about five million
+ * of them. Holding the file itself to that number refused palaces this app had
+ * exported, first of all those written in non-Latin scripts.
  */
-const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+const MAX_STORED_LENGTH = 5 * 1024 * 1024;
 const MAX_ROOMS = 500;
 const MAX_OBJECTS = 20_000;
 const MAX_CONNECTIONS = 50_000;
@@ -82,9 +91,15 @@ export function SettingsBody() {
   );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pendingImport, setPendingImport] = useState<RepairResult | null>(null);
+  const [pendingImport, setPendingImport] = useState<SalvageResult | null>(
+    null,
+  );
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [, setDiscarded] = useState(0);
+  // Read per render, not once: a copy is made during hydration, after this
+  // component has mounted.
+  const keptCopies = hydrated ? backupKeys() : [];
 
   const storageSize = useMemo(() => {
     try {
@@ -104,19 +119,11 @@ export function SettingsBody() {
 
   const handleExport = () => {
     try {
-      const data = exportData();
-      const blob = new Blob([JSON.stringify(data, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
       const today = new Date().toISOString().slice(0, 10);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `memory-palace-export-${today}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      downloadText(
+        JSON.stringify(exportData(), null, 2),
+        `memory-palace-export-${today}.json`,
+      );
       toast({ message: "Palace exported.", variant: "success" });
     } catch {
       toast({ message: "Export failed. Please try again.", variant: "error" });
@@ -144,8 +151,10 @@ export function SettingsBody() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as unknown;
-      const valid = validatePalaceData(parsed);
-      if (!valid) {
+      // Repaired rather than rejected: losing a whole palace over one bad
+      // record is worse than fixing the record and saying so.
+      const salvaged = salvagePalaceData(parsed);
+      if (!salvaged) {
         toast({
           message: "That file isn't a valid Memory Palace export.",
           variant: "error",
@@ -154,9 +163,9 @@ export function SettingsBody() {
       }
 
       const counts = [
-        ["rooms", valid.rooms.length, MAX_ROOMS],
-        ["objects", valid.objects.length, MAX_OBJECTS],
-        ["connections", valid.connections.length, MAX_CONNECTIONS],
+        ["rooms", salvaged.data.rooms.length, MAX_ROOMS],
+        ["objects", salvaged.data.objects.length, MAX_OBJECTS],
+        ["connections", salvaged.data.connections.length, MAX_CONNECTIONS],
       ] as const;
       const tooBig = counts.find(([, actual, cap]) => actual > cap);
       if (tooBig) {
@@ -167,9 +176,15 @@ export function SettingsBody() {
         return;
       }
 
-      // Repaired rather than rejected: losing a whole palace over one bad
-      // record is worse than fixing the record and saying so.
-      setPendingImport(repairPalaceData(valid));
+      if (JSON.stringify(salvaged.data).length > MAX_STORED_LENGTH) {
+        toast({
+          message: "That palace is larger than this browser can store.",
+          variant: "error",
+        });
+        return;
+      }
+
+      setPendingImport(salvaged);
     } catch {
       toast({
         message: "Couldn't read that file — is it valid JSON?",
@@ -391,6 +406,46 @@ export function SettingsBody() {
         </div>
       </section>
 
+      {keptCopies.length > 0 ? (
+        <section className="mt-10 space-y-3">
+          <SectionLabel>Kept copies</SectionLabel>
+          <div className={cn("space-y-3 p-4 sm:p-5", PANEL)}>
+            <p className="text-sm text-muted">
+              Made before a damaged palace was repaired or replaced, or when two
+              tabs disagreed while one was closing.
+            </p>
+            {keptCopies.map((key, index) => (
+              <div
+                key={key}
+                className="flex flex-wrap items-center justify-between gap-3"
+              >
+                <span className="text-sm text-text">Copy {index + 1}</span>
+                <div className="flex gap-2">
+                  <Button
+                    variant="ghost"
+                    aria-label={`Download copy ${index + 1}`}
+                    onClick={() => downloadStored(key)}
+                  >
+                    <Download size={15} strokeWidth={1.75} aria-hidden />{" "}
+                    Download
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-label={`Discard copy ${index + 1}`}
+                    onClick={() => {
+                      window.localStorage.removeItem(key);
+                      setDiscarded((n) => n + 1);
+                    }}
+                  >
+                    <Trash2 size={15} strokeWidth={1.75} aria-hidden /> Discard
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section className="mt-10 space-y-3">
         <SectionLabel>Danger zone</SectionLabel>
         <div className={cn("space-y-3 p-4 sm:p-5", PANEL)}>
@@ -426,7 +481,7 @@ export function SettingsBody() {
           <p className="text-sm text-muted">
             <span className="text-text">Memory Palace</span> is a spatial home
             for everything you know — organise knowledge as rooms and objects
-            inside a visual mansion. Version 1.0.
+            inside a visual mansion.
           </p>
           <div className="mt-5 border-t border-border-hair pt-5">
             <h3 className="mb-1 font-display text-base font-semibold tracking-tight text-text">
@@ -488,7 +543,7 @@ export function SettingsBody() {
                   {pendingImport.repairs.slice(0, 20).map((repair, index) => (
                     <li key={index} className="flex gap-2">
                       <span aria-hidden>·</span>
-                      <span>{repair.detail}</span>
+                      <span>{repair}</span>
                     </li>
                   ))}
                   {pendingImport.repairs.length > 20 ? (
@@ -512,7 +567,7 @@ export function SettingsBody() {
         }}
         title="Reset to sample palace?"
         confirmLabel="Reset"
-        note="Your current rooms and objects will be replaced with the demo data. This cannot be undone."
+        note="Your current rooms and objects will be replaced with the demo data. You can undo this until you close or reload the app."
       />
 
       <ConfirmDialog
@@ -525,7 +580,7 @@ export function SettingsBody() {
         title="Clear everything?"
         confirmLabel="Clear all"
         danger
-        note="Every room, object, and connection will be permanently deleted. This cannot be undone."
+        note="Every room, object, and connection will be deleted, and your preferences return to their defaults. You can undo this until you close or reload the app."
       />
     </>
   );

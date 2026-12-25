@@ -10,12 +10,14 @@ import type {
   Room,
   TargetType,
 } from "@/lib/types";
-import type { StorageAdapter } from "@/lib/storage/adapter";
+import type { LoadResult, StorageAdapter } from "@/lib/storage/adapter";
 import { LocalStorageAdapter } from "@/lib/storage/local-storage";
 import { createSeedData } from "@/lib/seed-data";
 import { DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
-import { createPersistence } from "@/lib/persistence";
+import { createPersistence, useSaveStatus } from "@/lib/persistence";
 import { newId } from "@/lib/id";
+import { flushPendingEdits } from "@/lib/pending-edits";
+import { toast } from "@/lib/toast-store";
 import {
   EMPTY_HISTORY,
   pushHistory,
@@ -35,8 +37,14 @@ const adapter: StorageAdapter = new LocalStorageAdapter();
  * after this module has finished evaluating, so referencing the store here is
  * safe.
  */
-const persistence = createPersistence(adapter, () =>
-  toPalaceData(usePalaceStore.getState()),
+const persistence = createPersistence(
+  adapter,
+  () => toPalaceData(usePalaceStore.getState()),
+  (leaving) => {
+    const state = usePalaceStore.getState();
+    if (leaving) void adapter.keepCopy(toPalaceData(state));
+    void state.adoptExternalChange();
+  },
 );
 
 function nowISO(): string {
@@ -75,6 +83,10 @@ interface PalaceState extends PalaceData {
   hydrationState: HydrationState;
   /** Message from a failed hydration, for the recovery screen. */
   hydrationError: string | null;
+  /** What had to be repaired to open the stored palace. Empty when clean. */
+  repairs: string[];
+  /** Bumped when another tab's document replaces this one. */
+  documentEpoch: number;
   activeObjectId: string | null;
   commandPaletteOpen: boolean;
   newRoomRequested: boolean;
@@ -84,6 +96,14 @@ interface PalaceState extends PalaceData {
 
 interface PalaceActions {
   hydrate: () => Promise<void>;
+  /** Takes over the document another tab saved, keeping any unsaved edit. */
+  adoptExternalChange: () => Promise<void>;
+  /**
+   * Leaves the recovery screen for an empty palace, after setting the
+   * unreadable document aside. Resolves to `false`, changing nothing, when no
+   * copy could be made — unless the caller already has one.
+   */
+  startOver: (alreadyBackedUp: boolean) => Promise<boolean>;
   /** Resolves the first-run choice: an empty palace or the sample one. */
   completeFirstRun: (choice: "empty" | "sample") => void;
 
@@ -116,8 +136,14 @@ interface PalaceActions {
   ) => void;
   moveObject: (id: string, position: ObjectPosition) => void;
   deleteObject: (id: string) => void;
-  /** Re-inserts a previously deleted object and its connections (for undo). */
-  restoreObject: (object: KnowledgeObject, connections: Connection[]) => void;
+  /**
+   * Re-inserts a previously deleted object and its connections (for undo).
+   * Returns `false` when its room has gone since, and there is nowhere to put it.
+   */
+  restoreObject: (
+    object: KnowledgeObject,
+    connections: Connection[],
+  ) => boolean;
   togglePin: (id: string) => void;
 
   // Connections
@@ -166,6 +192,57 @@ function makeActivity(
   return { id: uuid(), kind, targetType, targetId, targetTitle, at: nowISO() };
 }
 
+/**
+ * Whether `theirs` lacks something of `mine` that nobody deleted, or holds an
+ * older version of it.
+ *
+ * A deletion leaves an entry in the activity log. A document that simply lacks
+ * a room, or is behind on one, was written by a tab that never knew about it:
+ * one still running a build from before saves were checked for conflicts.
+ *
+ * An undo in the other tab looks the same. That costs an offer nobody needed,
+ * which is the cheaper of the two mistakes.
+ */
+function hasUnexplainedLoss(mine: PalaceData, theirs: PalaceData): boolean {
+  const targetsOf = (kind: ActivityKind) =>
+    new Set(
+      theirs.activity
+        .filter((event) => event.kind === kind)
+        .map((event) => event.targetId),
+    );
+  const deleted = targetsOf("deleted");
+  const disconnected = targetsOf("disconnected");
+  const rooms = new Map(theirs.rooms.map((room) => [room.id, room]));
+  const objects = new Map(theirs.objects.map((object) => [object.id, object]));
+  const connections = new Set(theirs.connections.map(({ id }) => id));
+
+  const isBehind = (
+    { updatedAt }: { updatedAt: string },
+    other: { updatedAt: string },
+  ) => Date.parse(updatedAt) > Date.parse(other.updatedAt);
+
+  return (
+    mine.rooms.some((room) => {
+      const other = rooms.get(room.id);
+      return other ? isBehind(room, other) : !deleted.has(room.id);
+    }) ||
+    mine.objects.some((object) => {
+      const other = objects.get(object.id);
+      return other
+        ? isBehind(object, other)
+        : !deleted.has(object.id) && !deleted.has(object.roomId);
+    }) ||
+    mine.connections.some(
+      ({ id, fromId, toId }) =>
+        !connections.has(id) &&
+        // Without both ends it went with an object, judged above.
+        objects.has(fromId) &&
+        objects.has(toId) &&
+        !disconnected.has(fromId),
+    )
+  );
+}
+
 /** Prepends an event and caps the log at {@link ACTIVITY_CAP}. */
 function withActivity(
   activity: ActivityEvent[],
@@ -208,6 +285,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         snapshot: before,
         label,
         coalesceKey,
+        restoresSettings: after.settings !== before.settings,
       }),
     }));
     return result;
@@ -223,6 +301,8 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     settings: { ...DEFAULT_SETTINGS },
     hydrationState: "loading",
     hydrationError: null,
+    repairs: [],
+    documentEpoch: 0,
     activeObjectId: null,
     commandPaletteOpen: false,
     newRoomRequested: false,
@@ -261,9 +341,9 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
 
     // --- Lifecycle ---
     hydrate: async () => {
-      let loaded: PalaceData | null;
+      let result: LoadResult | null;
       try {
-        loaded = await adapter.load();
+        result = await adapter.load();
       } catch (error) {
         // Corrupt or unreadable storage must not leave the app hanging on a
         // spinner forever; the recovery screen offers a way out.
@@ -275,7 +355,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         return;
       }
 
-      if (!loaded) {
+      if (!result) {
         // Nothing stored yet. The user picks how to start rather than being
         // silently handed someone else's sample content.
         set({ hydrationState: "first-run", hydrationError: null });
@@ -283,15 +363,104 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       }
 
       set({
-        version: 1,
-        rooms: loaded.rooms,
-        objects: loaded.objects,
-        connections: loaded.connections,
-        activity: loaded.activity,
-        settings: normalizeSettings(loaded.settings),
+        ...result.data,
+        settings: normalizeSettings(result.data.settings),
         hydrationState: "ready",
         hydrationError: null,
+        repairs: result.repairs,
       });
+      // The original is already set aside. Writing the repaired document now
+      // keeps the next visit from repairing it, and reporting it, again.
+      if (result.repairs.length > 0) persist();
+    },
+
+    adoptExternalChange: async () => {
+      let result: LoadResult | null;
+      try {
+        result = await adapter.load();
+      } catch (error) {
+        set({
+          hydrationState: "error",
+          hydrationError:
+            error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+
+      // Cleared elsewhere. A tab still deciding how to start stays there.
+      if (!result && get().hydrationState !== "ready") return;
+      const theirs: PalaceData = result?.data ?? {
+        version: 1,
+        rooms: [],
+        objects: [],
+        connections: [],
+        activity: [],
+        settings: { ...DEFAULT_SETTINGS },
+      };
+
+      // An open editor keeps its draft and writes it on top of the new
+      // document — unless the object is not in it, and there is no "on top".
+      const openId = get().activeObjectId;
+      if (openId && !theirs.objects.some((object) => object.id === openId)) {
+        // Held back: a hidden page writes at once, and that would replace the
+        // document just read with one the reader has not chosen.
+        persistence.hold(flushPendingEdits);
+      }
+
+      const mine = toPalaceData(get());
+      const { status } = useSaveStatus.getState();
+      const wouldLose =
+        get().hydrationState === "ready" &&
+        (status === "pending" ||
+          status === "error" ||
+          hasUnexplainedLoss(mine, theirs));
+      persistence.cancel();
+
+      set((state) => ({
+        ...theirs,
+        settings: normalizeSettings(theirs.settings),
+        hydrationState: "ready",
+        hydrationError: null,
+        repairs: result?.repairs ?? [],
+        documentEpoch: state.documentEpoch + 1,
+        activeObjectId: theirs.objects.some(
+          (object) => object.id === state.activeObjectId,
+        )
+          ? state.activeObjectId
+          : null,
+        // Older snapshots predate the other tab's work, and undoing to one
+        // would erase it without a word. Only a deliberate choice may do that.
+        history: wouldLose
+          ? pushHistory(EMPTY_HISTORY, {
+              snapshot: mine,
+              label: "switched to the other tab's version",
+              coalesceKey: null,
+              restoresSettings: true,
+            })
+          : EMPTY_HISTORY,
+      }));
+      useSaveStatus.getState().setStatus("saved", Date.now());
+
+      if (wouldLose) {
+        toast({
+          message:
+            "This palace was changed in another tab, and that version is shown here.",
+          duration: Number.POSITIVE_INFINITY,
+          action: {
+            label: "Use mine instead",
+            // Not `undo()`: by the time this is pressed there may be newer
+            // steps on top of the one recorded above.
+            onClick: () => get().importData(mine),
+          },
+        });
+      }
+    },
+
+    startOver: async (alreadyBackedUp) => {
+      if (!(await adapter.setAside()) && !alreadyBackedUp) return false;
+      await adapter.clear();
+      get().completeFirstRun("empty");
+      return true;
     },
 
     completeFirstRun: (choice) => {
@@ -502,26 +671,35 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       }),
 
     restoreObject: (object, connections) => {
-      set((state) => {
-        if (state.objects.some((candidate) => candidate.id === object.id)) {
-          return state;
-        }
-        const existingConnectionIds = new Set(
-          state.connections.map((connection) => connection.id),
-        );
-        const restoredConnections = connections.filter(
-          (connection) => !existingConnectionIds.has(connection.id),
-        );
-        return {
-          objects: [...state.objects, object],
-          connections: [...state.connections, ...restoredConnections],
-          activity: withActivity(
-            state.activity,
-            makeActivity("created", "object", object.id, object.title),
-          ),
-        };
+      if (!get().rooms.some((room) => room.id === object.roomId)) return false;
+      withHistory(`restored an object`, null, () => {
+        set((state) => {
+          if (state.objects.some((candidate) => candidate.id === object.id)) {
+            return state;
+          }
+          const objects = [...state.objects, object];
+          const objectIds = new Set(objects.map((candidate) => candidate.id));
+          const existingConnectionIds = new Set(
+            state.connections.map((connection) => connection.id),
+          );
+          const restoredConnections = connections.filter(
+            (connection) =>
+              !existingConnectionIds.has(connection.id) &&
+              objectIds.has(connection.fromId) &&
+              objectIds.has(connection.toId),
+          );
+          return {
+            objects,
+            connections: [...state.connections, ...restoredConnections],
+            activity: withActivity(
+              state.activity,
+              makeActivity("created", "object", object.id, object.title),
+            ),
+          };
+        });
+        persist();
       });
-      persist();
+      return true;
     },
 
     togglePin: (id) =>
@@ -643,24 +821,28 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         persist();
       }),
 
-    clearAll: () => {
-      lastMoveLoggedAt.clear();
-      lastUpdateLoggedAt.clear();
-      set({
-        version: 1,
-        rooms: [],
-        objects: [],
-        connections: [],
-        activity: [],
-        settings: { ...DEFAULT_SETTINGS },
-        hydrationState: "ready",
-        hydrationError: null,
-        activeObjectId: null,
-        commandPaletteOpen: false,
-        newRoomRequested: false,
-      });
-      void adapter.clear();
-    },
+    clearAll: () =>
+      withHistory(`cleared the palace`, null, () => {
+        lastMoveLoggedAt.clear();
+        lastUpdateLoggedAt.clear();
+        set({
+          version: 1,
+          rooms: [],
+          objects: [],
+          connections: [],
+          activity: [],
+          settings: { ...DEFAULT_SETTINGS },
+          hydrationState: "ready",
+          hydrationError: null,
+          activeObjectId: null,
+          commandPaletteOpen: false,
+          newRoomRequested: false,
+        });
+        // A write still queued would recreate the entry being removed.
+        persistence.cancel();
+        useSaveStatus.getState().setStatus("idle");
+        void adapter.clear();
+      }),
 
     updateSettings: (patch) => {
       set((state) => ({ settings: { ...state.settings, ...patch } }));
@@ -675,3 +857,10 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
     clearNewRoomRequest: () => set({ newRoomRequested: false }),
   };
 });
+
+/** Follows saves made by other tabs. Returns an unsubscribe. */
+export function followOtherTabs(): () => void {
+  return adapter.subscribe(
+    () => void usePalaceStore.getState().adoptExternalChange(),
+  );
+}

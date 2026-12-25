@@ -26,7 +26,7 @@ export type AccentKey = (typeof ACCENT_KEYS)[number];
 /**
  * Surface theme.
  *
- * `palace` is the candlelit dark original; `parchment` is a light theme with
+ * `palace` is the lamplit dark original; `parchment` is a light theme with
  * its own identity rather than an inversion of it. `auto` follows the system.
  */
 export const THEME_KEYS = ["auto", "palace", "parchment"] as const;
