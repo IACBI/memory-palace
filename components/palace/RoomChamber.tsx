@@ -77,9 +77,9 @@ export function RoomChamber({
         >
           <RoomIcon name={room.icon} size={18} strokeWidth={1.75} aria-hidden />
         </span>
-        <h3 className="font-display text-base leading-tight font-semibold tracking-tight text-text">
+        <h2 className="font-display text-base leading-tight font-semibold tracking-tight text-text">
           {room.name}
-        </h3>
+        </h2>
         <p className="mt-1 line-clamp-2 text-xs text-muted">
           {room.description}
         </p>
