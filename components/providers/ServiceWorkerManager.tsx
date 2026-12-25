@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "@/lib/toast-store";
+import { useToastStore } from "@/lib/toast-store";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
@@ -21,26 +21,48 @@ export function ServiceWorkerManager() {
     if (process.env.NODE_ENV !== "production") return;
 
     let cancelled = false;
+    let accepted = false;
+    let promptId: string | null = null;
 
-    const promptToUpdate = (waiting: ServiceWorker) => {
-      toast({
-        message: "A new version of Memory Palace is ready.",
+    const ask = (message: string, onReload: () => void) => {
+      const { addToast, dismissToast } = useToastStore.getState();
+      if (promptId) dismissToast(promptId);
+      promptId = addToast({
+        message,
         duration: Infinity,
-        action: {
-          label: "Reload",
-          onClick: () => {
-            waiting.postMessage("SKIP_WAITING");
-            // `controllerchange` rather than reloading straight away: the new
-            // worker has to be in control before the page asks it for assets.
-            navigator.serviceWorker.addEventListener(
-              "controllerchange",
-              () => window.location.reload(),
-              { once: true },
-            );
-          },
-        },
+        action: { label: "Reload", onClick: onReload },
       });
     };
+
+    const promptToUpdate = (waiting: ServiceWorker) =>
+      ask("A new version of Memory Palace is ready.", () => {
+        accepted = true;
+        waiting.postMessage("SKIP_WAITING");
+      });
+
+    // The very first worker claims the page too; that is not an update.
+    let controlled = Boolean(navigator.serviceWorker.controller);
+    const onControllerChange = () => {
+      if (!controlled) {
+        controlled = true;
+        return;
+      }
+      // Reloaded only now, not on the click: the new worker has to be in
+      // control before the page asks it for assets.
+      if (accepted) {
+        window.location.reload();
+        return;
+      }
+      // Accepted in another tab. This one still runs the old code, whose files
+      // are gone from the cache, but it may have a half-filled form open.
+      ask("Memory Palace was updated in another tab.", () =>
+        window.location.reload(),
+      );
+    };
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      onControllerChange,
+    );
 
     navigator.serviceWorker
       .register(`${BASE_PATH}/sw.js?v=${BUILD_ID}`, {
@@ -78,6 +100,10 @@ export function ServiceWorkerManager() {
 
     return () => {
       cancelled = true;
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        onControllerChange,
+      );
     };
   }, []);
 

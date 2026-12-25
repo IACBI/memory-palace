@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { objectCards, openFirstRoom, openPalace } from "./helpers";
+import { GRAPH, objectCards, openFirstRoom, openPalace } from "./helpers";
 
 /**
  * The app is entirely local-first, so being unusable offline was the one place
@@ -84,21 +84,26 @@ async function becomeReturningVisitor(page: Page, path: string) {
  * controlled is not the same as being ready to go offline. Waiting on the
  * cache itself is the actual precondition, rather than a sleep long enough to
  * usually work.
+ *
+ * Polled from here because `waitForFunction` does not wait for an async
+ * predicate: the promise itself counts as true.
  */
 async function waitForCached(page: Page, fragment: string) {
-  await page.waitForFunction(
-    async (needle) => {
-      for (const key of await caches.keys()) {
-        const cache = await caches.open(key);
-        const entries = await cache.keys();
-        if (entries.some((request) => request.url.includes(needle)))
-          return true;
-      }
-      return false;
-    },
-    fragment,
-    { timeout: 20_000 },
-  );
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (needle) => {
+          for (const key of await caches.keys()) {
+            const cache = await caches.open(key);
+            const entries = await cache.keys();
+            if (entries.some((request) => request.url.includes(needle)))
+              return true;
+          }
+          return false;
+        }, fragment),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 }
 
 test("the palace still opens with the network cut", async ({ page }) => {
@@ -126,7 +131,9 @@ test("a room loaded directly offline still renders its objects", async ({
   page,
 }) => {
   await becomeReturningVisitor(page, "./palace/");
-  await waitForCached(page, "/room");
+  // Not just "/room": a prefetched payload matches that before the document
+  // and its chunks have arrived.
+  await waitForCached(page, "__warmed");
 
   const roomHref = await page
     .getByRole("link", { name: /^Open / })
@@ -144,18 +151,43 @@ test("a room loaded directly offline still renders its objects", async ({
   }
 });
 
-test("clicking through to a room works offline once it has been prefetched", async ({
+test("clicking through to a room works offline once the app is cached", async ({
   page,
 }) => {
   await becomeReturningVisitor(page, "./palace/");
 
-  // Next prefetches the room links in view; the worker caches those payloads
-  // as they arrive. Waiting for one is the mechanism, not a sleep.
-  await waitForCached(page, "/room");
+  // The payloads Next prefetched for the links in view answer the click, and
+  // the precached room document covers for any that are missing.
+  await waitForCached(page, "__warmed");
 
   await page.context().setOffline(true);
   try {
     await openFirstRoom(page);
+  } finally {
+    await page.context().setOffline(false);
+  }
+});
+
+test("the overlays and the graph open offline without having been used", async ({
+  page,
+}) => {
+  await becomeReturningVisitor(page, "./");
+  await waitForCached(page, "__warmed");
+
+  await page.context().setOffline(true);
+  try {
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { level: 1, name: /Good |Still awake/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog")).toBeVisible();
+
+    await page.goto("./graph/");
+    await expect(page.locator(`${GRAPH} circle`).first()).toBeVisible();
   } finally {
     await page.context().setOffline(false);
   }
