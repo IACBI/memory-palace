@@ -82,6 +82,36 @@ test.describe("on a phone", () => {
     expect((await canvas.boundingBox())!.height).toBeGreaterThan(160);
   });
 
+  test("a long room name stays clear of the buttons when held sideways", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await openPalace(page, "./palace/");
+    await openFirstRoom(page);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel("Name")
+      .fill("Karşılaştırmalı felsefe ve etik üzerine uzun notlar");
+    await dialog.getByRole("button", { name: /save/i }).click();
+
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toContainText("Karşılaştırmalı");
+    const overlap = await title.evaluate((el) => {
+      const edit = [...document.querySelectorAll("main button")].find(
+        (button) => button.textContent?.trim() === "Edit",
+      )!;
+      return el.getBoundingClientRect().right >
+        edit.getBoundingClientRect().left
+        ? "box"
+        : el.scrollWidth > el.clientWidth
+          ? "text"
+          : null;
+    });
+    expect(overlap).toBeNull();
+    expect((await title.boundingBox())!.height).toBeLessThan(40);
+  });
+
   test("a room's buttons stay clear of its canvas", async ({ page }) => {
     await openPalace(page, "./palace/");
     await openFirstRoom(page);

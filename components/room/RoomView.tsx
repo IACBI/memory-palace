@@ -366,7 +366,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
               />
             </span>
             <div className="min-w-0">
-              <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-balance text-text sm:text-3xl">
+              <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-balance wrap-break-word text-text sm:text-3xl [@media(max-height:30rem)]:line-clamp-1 [@media(max-height:30rem)]:text-2xl">
                 {room.name}
               </h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted">
