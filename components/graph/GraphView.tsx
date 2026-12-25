@@ -315,6 +315,17 @@ export function GraphView({
     };
   }, [graphKey, fitToView]);
 
+  // The canvas is usually measured after the layout above has framed itself for
+  // the stand-in width, which is more than twice a phone's. With motion the
+  // framing at rest made up for it a second later; without, nothing did, and a
+  // quarter of the sample palace stayed off the screen.
+  const measured = canvasSize.width > 0;
+  useEffect(() => {
+    if (!measured) return;
+    const frame = requestAnimationFrame(fitToView);
+    return () => cancelAnimationFrame(frame);
+  }, [measured, fitToView]);
+
   const { nodes, links } = frame;
 
   /**
@@ -721,6 +732,11 @@ export function GraphView({
                   onPointerMove={(e) => onNodePointerMove(e, node)}
                   onPointerUp={() => onNodePointerUp(node)}
                   onPointerCancel={() => onNodePointerCancel(node)}
+                  // A screen reader presses a control with a bare click, and
+                  // no pointer events around it.
+                  onClick={(e) => {
+                    if (e.detail === 0) openObject(node.id);
+                  }}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() =>
                     setHovered((h) => (h === node.id ? null : h))
@@ -814,7 +830,10 @@ export function GraphView({
         the axe pass in `e2e/a11y.spec.ts` measures its text against whatever
         composites through.
       */}
-      <aside className="absolute top-3 right-3 z-[var(--z-raised)] max-h-[min(24rem,calc(100%-6rem))] w-48 overflow-y-auto rounded-xl border border-border-hair bg-surface/90 p-2 backdrop-blur-md sm:w-56">
+      <aside
+        aria-label="Rooms"
+        className="absolute top-3 right-3 z-[var(--z-raised)] max-h-[min(24rem,calc(100%-6rem))] w-48 overflow-y-auto rounded-xl border border-border-hair bg-surface/90 p-2 backdrop-blur-md sm:w-56"
+      >
         <SectionLabel>Rooms</SectionLabel>
         <ul className="space-y-0.5">
           {rooms.map((room) => {
