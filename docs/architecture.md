@@ -93,10 +93,37 @@ and Chrome for Android. Without that flush, a room created and then reloaded
 within the debounce window was simply gone.
 
 `lib/storage/adapter.ts` defines a `StorageAdapter`; `LocalStorageAdapter`
-implements it. Reads are validated by `lib/storage/validate.ts`, and a corrupt
-document throws `CorruptPalaceError` rather than being treated as an empty
-palace — the difference between showing a recovery screen and silently
-overwriting someone's work.
+implements it. Reads are checked by `validatePalaceData`. A document that fails
+goes to `salvagePalaceData`, which keeps every record it can read and reports the
+rest, so one unknown field does not cost someone their whole palace. Import uses
+the same path. Only something that is not a palace at all throws
+`CorruptPalaceError` and shows the recovery screen; it is never treated as an
+empty palace.
+
+Nothing damaged is replaced before a copy exists. `setAside()` puts the original
+under `memory-palace-data:v1:backup`, both when a repaired palace is opened and
+when the reader starts over. If the copy cannot be made, neither happens. Copies
+never overwrite each other, and can be downloaded or discarded in Settings. The
+one exception is a tab that only follows another tab's damaged saves: it keeps the
+latest, not one per save.
+
+### More than one tab
+
+Every save writes the whole document, so a stale tab could erase everything
+another one had added. Two things prevent it. The adapter remembers the exact
+string it last read or wrote, and `save` rejects with `StorageConflictError` when
+storage holds anything else. That needs no revision field and also covers frozen
+tabs, which never receive a `storage` event. And `followOtherTabs()` listens for
+that event, so an idle tab simply shows the newer document.
+
+Either way `adoptExternalChange` takes the stored version and drops the undo
+history, because older snapshots predate the other tab's work. If this tab had an
+unsaved edit, or the new document lacks something nobody deleted or holds an
+older version of it, its version stays one undo step away and a toast offers it
+back. A draft in an open editor
+stays where it is and is written on top.
+There is no merging: two people cannot edit one browser at once, and a wrong
+merge is harder to notice than a choice.
 
 ### Undo
 
@@ -106,12 +133,14 @@ snapshots cost kilobytes; a test asserts that sharing rather than assuming it.
 Edits to the same target within 800 ms coalesce into one step, so typing a
 title is one undo, not forty.
 
+Preferences are not part of a step unless the step itself replaced them, as an
+import, a reset or a clear does. Undoing a note leaves a theme picked since then
+alone.
+
 ## UI primitives
 
-`components/ui/` holds the shared building blocks: `Card` (the recurring
-raised surface — dashboard panels, room chambers, object cards, library rows —
-previously copy-pasted into four screens, which is how three of them ended up
-with slightly different hover treatments), `Menu` (the ARIA menu-button
+`components/ui/` holds the shared building blocks: `Card` (a quiet raised
+surface), `Menu` (the ARIA menu-button
 pattern — Escape through `lib/overlay-stack.ts`, `pointerdown` dismissal so
 touch and pen work, focus returning to the trigger, arrow keys via
 `useRovingTabIndex` — previously hand-built once, inside `RoomChamber`, so
@@ -210,8 +239,8 @@ against. Every interactive element clears 44px except inline
 tag-remove buttons, which stay 24px — WCAG 2.5.8 exempts inline targets, and
 44px there would overlap neighbouring tags and swallow their clicks.
 
-Motion is one easing family and four durations, plus `--motion-distance-sm|md|
-lg|full` and `--motion-stagger`. Screens arrive with `.page-enter` (rise and
+Motion is one easing family and four durations, plus `--motion-distance-md|lg|
+full` and `--motion-stagger`. Screens arrive with `.page-enter` (rise and
 a barely-perceptible scale — movement towards the reader, not a slide from the
 side); bounded lists deal themselves out with `.arrive-item`, which reads
 `--i` from the call site. **Cap `--i` where you set it.** An uncapped stagger
@@ -260,6 +289,10 @@ delivered twice, because the two deploy targets differ:
 property of static hosting, not an oversight, and it is stated here rather than
 implied away.
 
+The origin is shared as well. Every project under `iacbi.github.io` can read
+this app's `localStorage` and caches, because the browser separates origins, not
+paths. A custom domain would fix both.
+
 `'unsafe-inline'` in `script-src` is unavoidable: Next's own RSC bootstrap
 emits inline `self.__next_f.push(...)`, and the theme script has to run before
 first paint. Nonces are the documented alternative but force every page to
@@ -274,16 +307,22 @@ pinned to a stale build with no way to tell.
 - The cache name carries a build id, passed in the registration URL
   (`/sw.js?v=…`). A new build changes the script URL, so a new worker installs
   rather than the byte-identical old one being reused.
-- Install precaches only the start URL and the assets its HTML references.
-  The rest of the shell warms up after activation, so taking control is never
-  delayed by fetching the whole app.
+- Install precaches only the start URL and the assets its HTML references. The
+  rest is fetched when an idle page sends `WARM`, never inside `activate`: the
+  browser holds every navigation until that event finishes.
+- The overlays and the graph are loaded on demand, so no document names their
+  chunks. The page loads them first and passes their URLs along with `WARM`
+  (`lib/offline.ts`). That only works because the warm-up and `next/dynamic`
+  share one loader in `components/shell/lazy-chunks.ts`; two `import()`
+  expressions for the same module compile to two different chunks.
 - Chunk filenames contain a build hash and cannot be listed in advance, so
   `precacheDocument` reads them out of the HTML it is already fetching.
 - Navigations fall back to the cache ignoring the query string: `/room/?r=<id>`
   is one prerendered document that resolves its id on the client. Data payloads
   must not do this — for those the query is the whole difference.
 - A waiting worker never activates on its own. It takes over when the reader
-  accepts the update toast.
+  accepts the update toast. Other open tabs are then told to reload, rather than
+  reloaded, because one of them may have a half-filled form open.
 
 ## Performance
 

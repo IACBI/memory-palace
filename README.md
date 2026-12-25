@@ -49,7 +49,7 @@ or the same room with the shutters open. Set in Syne and Instrument Sans.
 
 ### Requirements
 
-Node.js 18.18 or newer (developed on Node 22).
+Node.js 22.13 or newer (developed on Node 22).
 
 ### Installation
 
@@ -130,7 +130,7 @@ Instrument Sans ile dizilmiştir.
 
 ### Gereksinimler
 
-Node.js 18.18 veya üzeri (Node 22 ile geliştirildi).
+Node.js 22.13 veya üzeri (Node 22 ile geliştirildi).
 
 ### Kurulum
 
@@ -209,7 +209,7 @@ bütçesi ve uçtan uca test takımı.
 
 ### 环境要求
 
-Node.js 18.18 或更高版本（开发环境为 Node 22）。
+Node.js 22.13 或更高版本（开发环境为 Node 22）。
 
 ### 安装
 
@@ -285,7 +285,7 @@ npm run test:e2e        # both deploy targets, end to end
 
 ### आवश्यकताएँ
 
-Node.js 18.18 या नया (विकास Node 22 पर हुआ)।
+Node.js 22.13 या नया (विकास Node 22 पर हुआ)।
 
 ### संस्थापन
 
@@ -365,7 +365,7 @@ Compuesto en Syne e Instrument Sans.
 
 ### Requisitos
 
-Node.js 18.18 o superior (desarrollado sobre Node 22).
+Node.js 22.13 o superior (desarrollado sobre Node 22).
 
 ### Instalación
 
@@ -455,7 +455,7 @@ ambas compilaciones, el presupuesto del bundle y la suite end-to-end.
 
 ### المتطلبات
 
-Node.js 18.18 أو أحدث (طُوِّر على Node 22).
+Node.js 22.13 أو أحدث (طُوِّر على Node 22).
 
 ### التثبيت
 
@@ -548,7 +548,7 @@ Instrument Sans.
 
 ### Requisitos
 
-Node.js 18.18 ou mais recente (desenvolvido no Node 22).
+Node.js 22.13 ou mais recente (desenvolvido no Node 22).
 
 ### Instalação
 
@@ -632,7 +632,7 @@ Instrument Sans.
 
 ### Требования
 
-Node.js 18.18 или новее (разработка велась на Node 22).
+Node.js 22.13 или новее (разработка велась на Node 22).
 
 ### Установка
 
