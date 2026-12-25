@@ -80,14 +80,13 @@ export function ServiceWorkerManager() {
 
         registration.addEventListener("updatefound", () => {
           const installing = registration.installing;
-          if (!installing) return;
+          // A worker found with no controller is the very first one; there is
+          // nothing to update from and nothing to say. Asked now, not once it
+          // has installed: by the time Safari reports that, the worker may have
+          // claimed the page already, and was offered as an update to itself.
+          if (!installing || !navigator.serviceWorker.controller) return;
           installing.addEventListener("statechange", () => {
-            // A worker that reaches `installed` with no controller is the very
-            // first one; there is nothing to update from and nothing to say.
-            if (
-              installing.state === "installed" &&
-              navigator.serviceWorker.controller
-            ) {
+            if (installing.state === "installed") {
               promptToUpdate(installing);
             }
           });
