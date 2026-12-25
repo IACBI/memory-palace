@@ -5,15 +5,13 @@ import { Pin, ExternalLink } from "lucide-react";
 import type { KnowledgeObject, PaletteKey } from "@/lib/types";
 import { OBJECT_TYPE_META } from "@/lib/object-meta";
 import { paletteColor, paletteTint } from "@/lib/palette";
+import { movedBy, type Point } from "@/lib/canvas-links";
+import { hasCommandModifier } from "@/lib/shortcuts";
 import { usePalaceStore } from "@/lib/store";
 import { cn } from "@/lib/cn";
 
 const DRAG_THRESHOLD = 4; // px before a press becomes a drag
 const CARD_WIDTH = 180;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 
 export function ObjectCard({
   object,
@@ -31,7 +29,7 @@ export function ObjectCard({
   object: KnowledgeObject;
   /** The owning room's palette, used to tint the card. */
   palette: PaletteKey;
-  /** The canvas element, for converting pointer positions to percentages. */
+  /** The canvas element, for converting pixel distances to percentages. */
   canvas: HTMLElement | null;
   /** Id of the canvas-level element describing the keyboard controls. */
   instructionsId: string;
@@ -58,10 +56,8 @@ export function ObjectCard({
    * committed position and rides a `transform` instead, which the compositor
    * can handle on its own.
    */
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(
-    null,
-  );
-  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const [dragOffset, setDragOffset] = useState<Point | null>(null);
+  const startRef = useRef<Point | null>(null);
   const movedRef = useRef(false);
 
   const dragging = dragOffset !== null;
@@ -71,15 +67,6 @@ export function ObjectCard({
   const Glyph = meta.icon;
   const visibleTags = object.tags.slice(0, 2);
   const overflow = object.tags.length - visibleTags.length;
-
-  const pointToPercent = (clientX: number, clientY: number) => {
-    const rect = canvas?.getBoundingClientRect();
-    if (!rect) return pos;
-    return {
-      x: clamp(((clientX - rect.left) / rect.width) * 100, 3, 97),
-      y: clamp(((clientY - rect.top) / rect.height) * 100, 3, 97),
-    };
-  };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -98,26 +85,37 @@ export function ObjectCard({
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (startRef.current) {
-      (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-    }
+    const start = startRef.current;
+    if (!start) return;
+    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
     startRef.current = null;
-    if (movedRef.current) {
-      const next = pointToPercent(e.clientX, e.clientY);
-      moveObject(object.id, next);
+    if (movedRef.current && canvas) {
+      // By distance, not to the pointer: the card is held wherever it was
+      // grabbed, and committing the pointer's position as its centre made it
+      // jump by up to half its own width on release.
+      const delta = { x: e.clientX - start.x, y: e.clientY - start.y };
+      moveObject(
+        object.id,
+        movedBy(pos, delta, canvas.getBoundingClientRect()),
+      );
     }
     setDragOffset(null);
   };
 
+  /** The system took the pointer away; nobody chose where to drop the card. */
+  const onPointerCancel = () => {
+    startRef.current = null;
+    movedRef.current = false;
+    setDragOffset(null);
+  };
+
   const nudge = (dx: number, dy: number) => {
-    const next = {
-      x: clamp(pos.x + dx, 3, 97),
-      y: clamp(pos.y + dy, 3, 97),
-    };
-    moveObject(object.id, next);
+    const percent = { width: 100, height: 100 };
+    moveObject(object.id, movedBy(pos, { x: dx, y: dy }, percent));
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (hasCommandModifier(e)) return;
     const step = e.shiftKey ? 5 : 2;
 
     // While a link is being drawn, Enter lands it here rather than opening the
@@ -180,10 +178,16 @@ export function ObjectCard({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
       onKeyDown={onKeyDown}
       data-object-id={object.id}
       onClick={() => {
-        if (movedRef.current) return;
+        // The click that ends a drag. Consumed once, so that a later click with
+        // no press before it — a screen reader's, say — still opens the card.
+        if (movedRef.current) {
+          movedRef.current = false;
+          return;
+        }
         if (linking && !isLinkSource) onLinkTo(object.id);
         else if (linking) onCancelLink();
         else onOpen(object.id);
@@ -231,6 +235,8 @@ export function ObjectCard({
           e.preventDefault();
           onStartLink(object.id, { x: e.clientX, y: e.clientY });
         }}
+        // A press that never left the handle is not a press on the card.
+        onClick={(e) => e.stopPropagation()}
         className="absolute top-1/2 -right-3 z-[var(--z-drawer)] flex h-6 w-6 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-border-strong bg-surface transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0"
       >
         <span

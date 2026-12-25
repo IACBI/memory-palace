@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { graphSettled, openFirstObject, openPalace } from "./helpers";
+import { GRAPH, graphSettled, openFirstObject, openPalace } from "./helpers";
 
 /**
  * Journeys that only a keyboard user takes. The graph in particular was
@@ -52,17 +52,35 @@ test("Escape clears the graph cursor", async ({ page }) => {
   expect(await graph.getAttribute("aria-activedescendant")).toBeNull();
 });
 
-test("a plain wheel scrolls the page instead of hijacking it", async ({
+test("a plain wheel leaves the graph alone; Ctrl and wheel zooms it", async ({
   page,
 }) => {
   await openPalace(page, "./graph/");
-  const before = await page.evaluate(() => window.scrollY);
-  await page.mouse.move(400, 400);
-  await page.mouse.wheel(0, 400);
+  await graphSettled(page);
+  const node = page.locator(`${GRAPH} circle`).first();
+  const width = async () => (await node.boundingBox())!.width;
+  // The view fits itself once more after the nodes have come to rest.
+  let before = await width();
+  await expect
+    .poll(
+      async () => {
+        const last = before;
+        before = await width();
+        return Math.abs(before - last);
+      },
+      { intervals: [400] },
+    )
+    .toBeLessThan(0.05);
+
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, -400);
   await page.waitForTimeout(100);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(
-    before,
-  );
+  expect(await width()).toBeCloseTo(before, 1);
+
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -400);
+  await page.keyboard.up("Control");
+  await expect.poll(width).toBeGreaterThan(before);
 });
 
 test("the room context menu opens, moves and closes from the keyboard", async ({

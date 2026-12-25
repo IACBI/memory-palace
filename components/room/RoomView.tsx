@@ -27,11 +27,22 @@ import { ConnectionLayer } from "@/components/room/ConnectionLayer";
 import { linkMidpoint, toPixels, type Point } from "@/lib/canvas-links";
 import { useElementSize } from "@/lib/hooks/use-element-size";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
+import { useDeleteRoom } from "@/lib/hooks/use-delete-room";
 import type { KnowledgeObject } from "@/lib/types";
 
+/** The floating header's vertical padding at its larger step, in pixels. */
+const CHROME_PADDING = 40;
+
+/**
+ * Keyed by room: going from one room to another changes only the query string,
+ * and a link half-drawn in the first room would otherwise finish in the second.
+ */
 export function RoomView() {
-  const searchParams = useSearchParams();
-  const roomId = searchParams.get("r") ?? "";
+  const roomId = useSearchParams().get("r") ?? "";
+  return <RoomCanvas key={roomId} roomId={roomId} />;
+}
+
+function RoomCanvas({ roomId }: { roomId: string }) {
   const router = useRouter();
 
   const rooms = usePalaceStore((s) => s.rooms);
@@ -40,7 +51,7 @@ export function RoomView() {
   const deleteObject = usePalaceStore((s) => s.deleteObject);
   const restoreObject = usePalaceStore((s) => s.restoreObject);
   const updateRoom = usePalaceStore((s) => s.updateRoom);
-  const deleteRoom = usePalaceStore((s) => s.deleteRoom);
+  const deleteRoom = useDeleteRoom();
   const openObject = usePalaceStore((s) => s.openObject);
   const connections = usePalaceStore((s) => s.connections);
   const addConnection = usePalaceStore((s) => s.addConnection);
@@ -52,6 +63,7 @@ export function RoomView() {
     ref: canvasRef,
     node: canvas,
   } = useElementSize<HTMLDivElement>();
+  const { size: chromeSize, ref: chromeRef } = useElementSize<HTMLDivElement>();
   const canvasHelpId = useId();
   const [editOpen, setEditOpen] = useState(false);
   const [deleteRoomOpen, setDeleteRoomOpen] = useState(false);
@@ -126,12 +138,13 @@ export function RoomView() {
 
       const source = objectsById.get(sourceId);
       const target = objectsById.get(targetId);
+      if (!source || !target) return;
       const created = addConnection(sourceId, targetId);
 
       if (created) {
-        setAnnouncement(`Connected ${source?.title} to ${target?.title}.`);
+        setAnnouncement(`Connected ${source.title} to ${target.title}.`);
         addToast({
-          message: `Connected “${source?.title}” to “${target?.title}”`,
+          message: `Connected “${source.title}” to “${target.title}”`,
           variant: "success",
         });
       } else {
@@ -195,9 +208,11 @@ export function RoomView() {
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", cancelLink);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", cancelLink);
     };
   }, [linkSourceId, draggingLink, canvas, completeLink, cancelLink]);
 
@@ -272,9 +287,7 @@ export function RoomView() {
   };
 
   const handleDeleteRoom = () => {
-    const name = room.name;
-    deleteRoom(room.id);
-    addToast({ message: `Removed "${name}" and its objects` });
+    deleteRoom(room);
     router.push("/palace");
   };
 
@@ -289,7 +302,13 @@ export function RoomView() {
       message: `Removed "${snapshot.title}"`,
       action: {
         label: "Undo",
-        onClick: () => restoreObject(snapshot, related),
+        onClick: () => {
+          if (restoreObject(snapshot, related)) return;
+          addToast({
+            message: `"${snapshot.title}" could not be restored — its room is gone.`,
+            variant: "error",
+          });
+        },
       },
     });
   };
@@ -319,7 +338,10 @@ export function RoomView() {
         reader had already read on their way in. Only the controls take
         pointers; the rest of the strip lets a drag through to the canvas.
       */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] px-4 py-4 sm:px-6 sm:py-5">
+      <div
+        ref={chromeRef}
+        className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] px-4 py-4 sm:px-6 sm:py-5"
+      >
         <Link
           href="/palace"
           className="pointer-events-auto inline-flex h-9 items-center gap-2 text-sm text-muted transition-quiet hover:text-text"
@@ -382,8 +404,26 @@ export function RoomView() {
         header. Cards are positioned as a percentage of the *measured* canvas
         box, so insetting the box is the whole fix — no coordinate conversion
         changes, and `ConnectionLayer`'s viewBox still matches it exactly.
+
+        Measured, because the header's height is not ours to know: on a phone
+        its buttons wrap below the title, and a long name wraps anywhere. The
+        class stands in until the first measurement, which excludes the
+        header's own padding — hence the constant.
+
+        Capped, because on a phone held sideways a wrapped header is most of
+        the screen. There the canvas keeps its height and its top edge runs
+        under the header instead.
       */}
-      <div className="absolute inset-0 overflow-hidden pt-38 sm:pt-34">
+      <div
+        className="absolute inset-0 overflow-hidden pt-38 sm:pt-34"
+        style={
+          chromeSize.height > 0
+            ? {
+                paddingTop: `min(${chromeSize.height + CHROME_PADDING}px, max(8.5rem, 100svh - var(--shell-header) - 12rem))`,
+              }
+            : undefined
+        }
+      >
         {/* Announces link progress to a screen reader without moving focus. */}
         <span aria-live="polite" className="sr-only">
           {announcement}
@@ -452,7 +492,7 @@ export function RoomView() {
                 palette={room.palette}
                 canvas={canvas}
                 instructionsId={canvasHelpId}
-                linking={linkSourceId !== null}
+                linking={linkSource !== undefined}
                 isLinkSource={linkSourceId === object.id}
                 onOpen={openObject}
                 onRequestDelete={setDeleteObjTarget}
@@ -529,6 +569,7 @@ export function RoomView() {
         description={`"${room.name}" and all ${objects.length} of its objects will be removed.`}
         confirmLabel="Delete room"
         danger
+        note="You can undo this from the toast that follows."
       />
 
       <ConfirmDialog

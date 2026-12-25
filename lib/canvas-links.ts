@@ -34,6 +34,24 @@ export function toPixels(
   };
 }
 
+/** Object centres stay this far from the canvas edge, in percent. */
+const EDGE_MARGIN = 3;
+
+/** Moves a percentage position by a pixel distance, keeping it on the canvas. */
+export function movedBy(
+  position: { x: number; y: number },
+  delta: Point,
+  size: CanvasSize,
+): { x: number; y: number } {
+  if (size.width === 0 || size.height === 0) return position;
+  const within = (value: number) =>
+    Math.min(100 - EDGE_MARGIN, Math.max(EDGE_MARGIN, value));
+  return {
+    x: within(position.x + (delta.x / size.width) * 100),
+    y: within(position.y + (delta.y / size.height) * 100),
+  };
+}
+
 /**
  * Control point of the quadratic curve from `a` to `b`.
  *

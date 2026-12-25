@@ -91,7 +91,7 @@ export function RoomChamber({
       <div className="absolute top-1.5 right-1.5 z-[var(--z-raised)]">
         <Menu
           label={`Actions for ${room.name}`}
-          triggerClassName="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100"
+          triggerClassName="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100 max-md:opacity-100"
           items={[
             { label: "Edit room", icon: Pencil, onSelect: onEdit },
             {

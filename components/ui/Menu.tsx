@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MoreVertical, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
@@ -22,7 +23,17 @@ export interface MenuItem {
  * to dismiss so touch and pen work, focus returning to the trigger on close,
  * arrow keys via `useRovingTabIndex` — had to be reproduced by hand at the next
  * call site. It lives here now.
+ *
+ * The dropdown is portalled and placed from the trigger's position, because the
+ * things that carry menus clip their contents: on a small floor-plan chamber
+ * half of "Delete room" was cut off. It closes rather than follows a scroll.
  */
+
+/** `w-40`, and each item's height, needed before the menu has been laid out. */
+const MENU_WIDTH = 160;
+const ITEM_HEIGHT = 42;
+const GAP = 4;
+
 export function Menu({
   label,
   items,
@@ -35,28 +46,74 @@ export function Menu({
   align?: "left" | "right";
   triggerClassName?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  /** Where the dropdown goes; null while it is closed. */
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(
+    null,
+  );
+  const open = place !== null;
   const [activeItem, setActiveItem] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   const close = useCallback(() => {
-    setOpen(false);
+    setPlace(null);
     triggerRef.current?.focus();
   }, []);
+
+  const toggle = () => {
+    if (open || !triggerRef.current) return setPlace(null);
+    const trigger = triggerRef.current.getBoundingClientRect();
+    const height = items.length * ITEM_HEIGHT;
+    const below = trigger.bottom + GAP;
+    const left = align === "right" ? trigger.right - MENU_WIDTH : trigger.left;
+    setActiveItem(0);
+    setPlace({
+      left: Math.max(GAP, Math.min(left, window.innerWidth - MENU_WIDTH - GAP)),
+      top:
+        below + height > window.innerHeight
+          ? Math.max(GAP, trigger.top - GAP - height)
+          : below,
+    });
+  };
 
   useDismissable(open, close);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (event: Event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setOpen(false);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setPlace(null);
+    };
+    const openedAt = triggerRef.current?.getBoundingClientRect();
+    const onMove = () => {
+      // The scroll that brought the trigger into view is reported a frame late,
+      // after a quick tap has already opened the menu. Nothing has moved since.
+      const now = triggerRef.current?.getBoundingClientRect();
+      if (
+        now &&
+        openedAt &&
+        Math.abs(now.top - openedAt.top) < 1 &&
+        Math.abs(now.left - openedAt.left) < 1
+      ) {
+        return;
       }
+      if (menuRef.current?.contains(document.activeElement)) {
+        triggerRef.current?.focus({ preventScroll: true });
+      }
+      setPlace(null);
     };
     // `pointerdown` covers mouse, touch and pen alike.
     window.addEventListener("pointerdown", onDown);
-    return () => window.removeEventListener("pointerdown", onDown);
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
+    };
   }, [open]);
 
   // Focus follows the menu open, so the keyboard lands where the eye does.
@@ -70,14 +127,11 @@ export function Menu({
   });
 
   return (
-    <div ref={menuRef} className="relative">
+    <div ref={rootRef} className="relative">
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => {
-          setActiveItem(0);
-          setOpen((value) => !value);
-        }}
+        onClick={toggle}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -88,37 +142,48 @@ export function Menu({
       >
         <MoreVertical size={16} strokeWidth={1.75} aria-hidden />
       </button>
-      {open ? (
-        <div
-          role="menu"
-          className={cn(
-            "motion-menu-in absolute top-9 z-[var(--z-drawer)] w-40 overflow-hidden rounded-md border border-border-strong bg-surface shadow-overlay",
-            align === "right" ? "right-0" : "left-0",
-          )}
-        >
-          {items.map((item, index) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              {...itemProps(index)}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
+      {place
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={label}
+              tabIndex={-1}
+              // Tab leaves the menu from its trigger. From here it would leave from
+              // the end of the document, which is where a portal puts it.
+              onKeyDown={(event) => {
+                if (event.key === "Tab") close();
               }}
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm transition-quiet hover:bg-surface-2 focus-visible:bg-surface-2",
-                item.danger ? "text-danger" : "text-text",
-              )}
+              className="motion-menu-in fixed z-[var(--z-drawer)] w-40 overflow-hidden rounded-md border border-border-strong bg-surface shadow-overlay"
+              style={place}
             >
-              {item.icon ? (
-                <item.icon size={14} strokeWidth={1.75} aria-hidden />
-              ) : null}
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+              {items.map((item, index) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  {...itemProps(index)}
+                  onClick={() => {
+                    // Focus goes back first, so a dialog the item opens has somewhere
+                    // to return it to.
+                    close();
+                    item.onSelect();
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm transition-quiet hover:bg-surface-2 focus-visible:bg-surface-2",
+                    item.danger ? "text-danger" : "text-text",
+                  )}
+                >
+                  {item.icon ? (
+                    <item.icon size={14} strokeWidth={1.75} aria-hidden />
+                  ) : null}
+                  {item.label}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

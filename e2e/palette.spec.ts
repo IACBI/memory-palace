@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { objectCards, openPalace } from "./helpers";
+import { objectCards, openFirstRoom, openPalace } from "./helpers";
 
 /**
  * Room colour used to be invisible: `paletteColor()` returned a `var()`
@@ -27,11 +27,7 @@ test("room chambers render a visible palette tint", async ({ page }) => {
 
 test("a room's icon chip is tinted, not transparent", async ({ page }) => {
   await openPalace(page, "./palace/");
-  await page
-    .getByRole("link", { name: /^Open / })
-    .first()
-    .click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await openFirstRoom(page);
 
   // The icon chip sits immediately before the room title.
   const chip = page
@@ -54,8 +50,11 @@ test("object cards carry a tinted border", async ({ page }) => {
   const card = objectCards(page).first();
   await expect(card).toBeVisible();
 
-  const borderColor = await card.evaluate(
-    (el) => getComputedStyle(el).borderTopColor,
-  );
-  expect(TRANSPARENT).not.toContain(borderColor);
+  // An invalid border colour falls back to the text colour, not transparent.
+  const { border, text } = await card.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { border: style.borderTopColor, text: style.color };
+  });
+  expect(TRANSPARENT).not.toContain(border);
+  expect(border).not.toBe(text);
 });

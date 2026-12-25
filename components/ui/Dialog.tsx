@@ -16,6 +16,7 @@ export function Dialog({
   children,
   footer,
   size = "md",
+  initialFocus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,10 +26,12 @@ export function Dialog({
   footer?: React.ReactNode;
   /** `lg` is for reference content; prompts and confirmations stay `md`. */
   size?: "md" | "lg";
+  /** What to focus on open, for a form. Defaults to the close button. */
+  initialFocus?: React.RefObject<HTMLElement | null>;
 }) {
   const titleId = useId();
   const descId = useId();
-  const panelRef = useFocusTrap<HTMLDivElement>(open);
+  const panelRef = useFocusTrap<HTMLDivElement>(open, { initialFocus });
   useDismissable(open, onClose);
 
   if (!open || typeof document === "undefined") return null;

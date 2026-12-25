@@ -94,7 +94,7 @@ export function writeDisplayPrefs(prefs: DisplayPrefs): void {
  * reading size and motion preference are in place before anything is painted.
  *
  * Deliberately terse and dependency-free — it is inlined into the HTML.
- * Requires `'unsafe-inline'` in `script-src`; see the CSP notes in the README.
+ * Requires `'unsafe-inline'` in `script-src`; see the CSP notes in `docs/architecture.md`.
  */
 export const PREFS_BOOTSTRAP_SCRIPT =
   `(function(){var d=document.documentElement,p={};` +

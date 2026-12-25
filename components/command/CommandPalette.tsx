@@ -24,7 +24,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
-import { searchPalace, type MatchRange } from "@/lib/search";
+import { foldText } from "@/lib/fold";
+import {
+  searchPalace,
+  type MatchRange,
+  type SearchResults,
+} from "@/lib/search";
+import { isComposingText } from "@/lib/shortcuts";
 import { byUpdatedDesc } from "@/lib/sort";
 import type { KnowledgeObject, PaletteKey, Room } from "@/lib/types";
 import { paletteColor, paletteTint } from "@/lib/palette";
@@ -93,6 +99,82 @@ type CommandItem = { key: string; group: string } & (
  * letter. The rest are counted, not rendered.
  */
 const MAX_OBJECT_RESULTS = 50;
+
+/** What the palette offers for a query, best first. */
+function buildItems(
+  query: string,
+  results: SearchResults,
+  rooms: Room[],
+  roomById: ReadonlyMap<string, Room>,
+  recentObjects: KnowledgeObject[],
+): CommandItem[] {
+  const q = foldText(query.trim());
+  const list: CommandItem[] = [];
+
+  const objectItem = (
+    group: string,
+    object: KnowledgeObject,
+    roomName: string | null,
+    matches: readonly MatchRange[] = [],
+  ): CommandItem => ({
+    kind: "object",
+    key: `${group}-${object.id}`,
+    group,
+    object,
+    palette: roomById.get(object.roomId)?.palette ?? null,
+    roomName,
+    matches,
+  });
+
+  if (q) {
+    for (const hit of results.rooms) {
+      list.push({
+        kind: "room",
+        key: `room-${hit.room.id}`,
+        group: "Rooms",
+        room: hit.room,
+        matches: hit.matches,
+      });
+    }
+    for (const hit of results.objects.slice(0, MAX_OBJECT_RESULTS)) {
+      list.push(objectItem("Objects", hit.object, hit.roomName, hit.matches));
+    }
+
+    // A search that finds nothing is the moment the reader most wants to
+    // write something down, so the dead end becomes the offer to create it.
+    const target = rooms[0];
+    if (results.objects.length === 0 && target) {
+      list.push({
+        kind: "create",
+        key: "create-object",
+        group: "Create",
+        title: query.trim(),
+        room: target,
+      });
+    }
+  } else {
+    for (const object of recentObjects) {
+      list.push(
+        objectItem("Recent", object, roomById.get(object.roomId)?.name ?? null),
+      );
+    }
+  }
+
+  for (const action of ACTIONS) {
+    // With no rooms there is nowhere to put an object, and the row used to
+    // be a button that silently did nothing.
+    if (action.id === "new-object" && !rooms[0]) continue;
+    if (q && !foldText(action.label).includes(q)) continue;
+    list.push({
+      kind: "action",
+      key: `action-${action.id}`,
+      group: "Actions",
+      action,
+    });
+  }
+
+  return list;
+}
 
 /**
  * The palette body.
@@ -171,78 +253,10 @@ export function CommandPalette() {
    * doing the thing to `runItem`, below, where the router and the store
    * actually live.
    */
-  const items = useMemo<CommandItem[]>(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    const list: CommandItem[] = [];
-
-    const objectItem = (
-      group: string,
-      object: KnowledgeObject,
-      roomName: string | null,
-      matches: readonly MatchRange[] = [],
-    ): CommandItem => ({
-      kind: "object",
-      key: `${group}-${object.id}`,
-      group,
-      object,
-      palette: roomById.get(object.roomId)?.palette ?? null,
-      roomName,
-      matches,
-    });
-
-    if (q) {
-      for (const hit of results.rooms) {
-        list.push({
-          kind: "room",
-          key: `room-${hit.room.id}`,
-          group: "Rooms",
-          room: hit.room,
-          matches: hit.matches,
-        });
-      }
-      for (const hit of results.objects.slice(0, MAX_OBJECT_RESULTS)) {
-        list.push(objectItem("Objects", hit.object, hit.roomName, hit.matches));
-      }
-
-      // A search that finds nothing is the moment the reader most wants to
-      // write something down, so the dead end becomes the offer to create it.
-      const target = rooms[0];
-      if (results.objects.length === 0 && target) {
-        list.push({
-          kind: "create",
-          key: "create-object",
-          group: "Create",
-          title: deferredQuery.trim(),
-          room: target,
-        });
-      }
-    } else {
-      for (const object of recentObjects) {
-        list.push(
-          objectItem(
-            "Recent",
-            object,
-            roomById.get(object.roomId)?.name ?? null,
-          ),
-        );
-      }
-    }
-
-    for (const action of ACTIONS) {
-      // With no rooms there is nowhere to put an object, and the row used to
-      // be a button that silently did nothing.
-      if (action.id === "new-object" && !rooms[0]) continue;
-      if (q && !action.label.toLowerCase().includes(q)) continue;
-      list.push({
-        kind: "action",
-        key: `action-${action.id}`,
-        group: "Actions",
-        action,
-      });
-    }
-
-    return list;
-  }, [deferredQuery, results, recentObjects, roomById, rooms]);
+  const items = useMemo(
+    () => buildItems(deferredQuery, results, rooms, roomById, recentObjects),
+    [deferredQuery, results, rooms, roomById, recentObjects],
+  );
 
   /** Performs an item. The only place the router and the store are touched. */
   const runItem = (item: CommandItem) => {
@@ -396,7 +410,26 @@ export function CommandPalette() {
     results.objects.length - MAX_OBJECT_RESULTS,
   );
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
+  /**
+   * The item Enter should run for what is actually in the box.
+   *
+   * The list can be a render behind the typing, and someone who types a title
+   * and presses Enter means that title — not whatever the last list drawn
+   * happened to have on top.
+   */
+  const itemFor = (typed: string): CommandItem | undefined => {
+    if (typed === deferredQuery) return items[clampedActive];
+    return buildItems(
+      typed,
+      searchPalace(typed, rooms, objects),
+      rooms,
+      roomById,
+      recentObjects,
+    )[0];
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isComposingText(e.nativeEvent)) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActive((i) => (items.length ? (i + 1) % items.length : 0));
@@ -407,7 +440,7 @@ export function CommandPalette() {
       );
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const item = items[clampedActive];
+      const item = itemFor(e.currentTarget.value);
       if (item) runItem(item);
     }
   };

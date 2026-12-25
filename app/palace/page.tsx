@@ -23,7 +23,8 @@ export default function PalacePage() {
           <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-text sm:text-3xl">
             The Palace
           </h1>
-          <p className="mt-1.5 max-w-md text-sm text-pretty text-muted">
+          {/* On a phone this line pushed "Add room" down onto the plan. */}
+          <p className="mt-1.5 max-w-md text-sm text-pretty text-muted max-sm:hidden">
             Your rooms, laid out as a floor plan. Open a chamber to enter.
           </p>
         </div>

@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
 
   return routes.map((route) => ({
-    url: `https://iacbi.github.io/memory-palace${route}`,
+    url: `https://iacbi.github.io/memory-palace${route}/`,
     lastModified,
     changeFrequency: "monthly",
     priority: route === "" ? 1 : 0.7,
