@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePalaceStore } from "@/lib/store";
 import { EMPTY_HISTORY } from "@/lib/history";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
@@ -184,5 +184,93 @@ describe("destructive lifecycle actions", () => {
 
     store().undo();
     expect(store().rooms.map((r) => r.name)).toEqual(["Mine", "Second"]);
+  });
+});
+
+describe("placeRoom", () => {
+  const position = (id: string) =>
+    store().rooms.find((room) => room.id === id)!.position;
+  const addRoom = (x: number, y: number) =>
+    store().createRoom({ position: { x, y, w: 2, h: 2 } });
+  const spot = (x: number, y: number, w = 2, h = 2) => ({ x, y, w, h });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("moves the room, marks it changed and can be undone and redone", () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const room = addRoom(0, 0);
+    vi.advanceTimersByTime(1000);
+
+    expect(store().placeRoom(room.id, spot(4, 1), "drag")).toBe(true);
+    expect(position(room.id)).toEqual(spot(4, 1));
+    expect(store().rooms[0].updatedAt).not.toBe(room.updatedAt);
+
+    expect(store().undo()).toBe("moved a room");
+    expect(position(room.id)).toEqual(spot(0, 0));
+    store().redo();
+    expect(position(room.id)).toEqual(spot(4, 1));
+  });
+
+  it("refuses a taken spot, one off the plan and an unknown room", () => {
+    const room = addRoom(0, 0);
+    addRoom(4, 0);
+    const steps = store().history.past.length;
+
+    expect(store().placeRoom(room.id, spot(3, 0), "drag")).toBe(false);
+    expect(store().placeRoom(room.id, spot(11, 0), "drag")).toBe(false);
+    expect(store().placeRoom("no-such-room", spot(8, 0), "drag")).toBe(false);
+    expect(position(room.id)).toEqual(spot(0, 0));
+    expect(store().history.past).toHaveLength(steps);
+  });
+
+  it("records nothing for a room put back where it was", () => {
+    const room = addRoom(0, 0);
+    const steps = store().history.past.length;
+    expect(store().placeRoom(room.id, spot(0, 0), "drag")).toBe(true);
+    expect(store().history.past).toHaveLength(steps);
+  });
+
+  it("makes each drag a step of its own, however quick", () => {
+    const room = addRoom(0, 0);
+    store().placeRoom(room.id, spot(2, 0), "drag");
+    store().placeRoom(room.id, spot(4, 0), "drag");
+    store().undo();
+    expect(position(room.id)).toEqual(spot(2, 0));
+  });
+
+  it("makes a run of key presses on one room a single step", () => {
+    const room = addRoom(0, 0);
+    const other = addRoom(0, 4);
+    store().placeRoom(room.id, spot(2, 0), "drag");
+    store().placeRoom(room.id, spot(3, 0), "key");
+    store().placeRoom(room.id, spot(4, 0), "key");
+    store().placeRoom(room.id, spot(4, 0, 3), "key");
+    store().placeRoom(other.id, spot(1, 4), "key");
+
+    store().undo();
+    expect(position(other.id)).toEqual(spot(0, 4));
+    expect(position(room.id)).toEqual(spot(4, 0, 3));
+    expect(store().undo()).toBe("resized a room");
+    expect(position(room.id)).toEqual(spot(2, 0));
+  });
+
+  it("logs a run of moves once, and again after a while", () => {
+    vi.useFakeTimers({ now: 2_000_000 });
+    const room = addRoom(0, 0);
+    const moves = () =>
+      store().activity.filter(({ kind }) => kind === "moved").length;
+
+    for (let x = 1; x <= 5; x += 1) {
+      store().placeRoom(room.id, spot(x, 0), "key");
+    }
+    expect(moves()).toBe(1);
+    expect(store().activity[0]).toMatchObject({
+      targetType: "room",
+      targetId: room.id,
+    });
+
+    vi.advanceTimersByTime(6000);
+    store().placeRoom(room.id, spot(0, 0), "drag");
+    expect(moves()).toBe(2);
   });
 });
