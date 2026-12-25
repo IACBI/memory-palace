@@ -1,7 +1,7 @@
 # Architecture
 
 Written for someone about to change this codebase. English only, by design —
-the README carries the user-facing text in eight languages; this does not.
+the README carries the user-facing text in English and Turkish; this does not.
 
 Author: 𝓐.𝓒.𝓑
 
