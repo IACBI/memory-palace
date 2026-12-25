@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CanvasStage } from "@/components/shell/CanvasStage";
+import { ArrangeButton } from "@/app/palace/ArrangeButton";
 import { NewRoomButton } from "@/app/palace/NewRoomButton";
 import { PalaceBody } from "@/app/palace/PalaceBody";
 
@@ -18,17 +19,21 @@ export const metadata: Metadata = {
 export default function PalacePage() {
   return (
     <CanvasStage>
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] flex flex-wrap items-start justify-between gap-4 px-4 py-4 sm:px-6 sm:py-5">
+      {/* Solid behind the title, so a plan scrolled up beneath it does not show
+          through the words. It ends where the plan starts. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] flex bg-linear-to-b from-ground from-80% to-transparent items-start justify-between gap-3 px-4 py-4 max-sm:items-center sm:px-6 sm:py-5">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-text sm:text-3xl">
+          {/* Smaller than other titles on a phone, to share one row with both
+              buttons: a second row of them would cover the first rooms. */}
+          <h1 className="font-display text-xl leading-tight font-bold tracking-tight text-text sm:text-3xl">
             The Palace
           </h1>
-          {/* On a phone this line pushed "Add room" down onto the plan. */}
-          <p className="mt-1.5 max-w-md text-sm text-pretty text-muted max-sm:hidden">
+          <p className="mt-1.5 line-clamp-1 text-sm text-muted max-md:hidden">
             Your rooms, laid out as a floor plan. Open a chamber to enter.
           </p>
         </div>
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+          <ArrangeButton />
           <NewRoomButton />
         </div>
       </div>

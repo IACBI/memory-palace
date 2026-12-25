@@ -13,7 +13,7 @@
 
 /** Where a shortcut applies. */
 export type ShortcutScope =
-  "global" | "canvas" | "room" | "graph" | "palette" | "editor";
+  "global" | "canvas" | "arrange" | "room" | "graph" | "palette" | "editor";
 
 /**
  * The platform-dependent modifier: `Ctrl` everywhere, `⌘` on Apple hardware.
@@ -58,6 +58,16 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     shortcuts: [
       { chords: [["F"]], label: "Fill the screen with the canvas" },
       { chords: [["Esc"]], label: "Leave full screen" },
+    ],
+  },
+  {
+    scope: "arrange",
+    title: "Arranging the floor plan",
+    hint: "After pressing Arrange, with a room focused.",
+    shortcuts: [
+      { chords: [["←", "↑", "↓", "→"]], label: "Move the room" },
+      { chords: [["Shift", "←↑↓→"]], label: "Resize the room" },
+      { chords: [["Esc"]], label: "Stop arranging" },
     ],
   },
   {
