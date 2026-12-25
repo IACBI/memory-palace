@@ -349,7 +349,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden />
           Palace
         </Link>
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
           <div className="flex min-w-0 items-center gap-3.5">
             <span
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
@@ -370,14 +370,16 @@ function RoomCanvas({ roomId }: { roomId: string }) {
                 {room.name}
               </h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted">
-                <span className="max-w-md truncate">{room.description}</span>
+                <span className="max-w-full truncate sm:max-w-md">
+                  {room.description}
+                </span>
                 <span className="tabular text-2xs tracking-[0.18em] uppercase">
                   {objects.length} {objects.length === 1 ? "object" : "objects"}
                 </span>
               </p>
             </div>
           </div>
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
             <Button variant="ghost" onClick={() => setEditOpen(true)}>
               <Pencil size={14} strokeWidth={1.75} aria-hidden />
               Edit
@@ -410,16 +412,16 @@ function RoomCanvas({ roomId }: { roomId: string }) {
         class stands in until the first measurement, which excludes the
         header's own padding — hence the constant.
 
-        Capped, because on a phone held sideways a wrapped header is most of
-        the screen. There the canvas keeps its height and its top edge runs
-        under the header instead.
+        Capped, because on a phone held sideways a long name or a wrapped row
+        is most of the screen. There the canvas keeps its height and its top
+        edge runs under the header instead.
       */}
       <div
         className="absolute inset-0 overflow-hidden pt-38 sm:pt-34"
         style={
           chromeSize.height > 0
             ? {
-                paddingTop: `min(${chromeSize.height + CHROME_PADDING}px, max(8.5rem, 100svh - var(--shell-header) - 12rem))`,
+                paddingTop: `min(${chromeSize.height + CHROME_PADDING}px, max(8.5rem, 100svh - var(--shell-header) - 11rem))`,
               }
             : undefined
         }
