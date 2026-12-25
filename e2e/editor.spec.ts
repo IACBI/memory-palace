@@ -62,6 +62,8 @@ test("changing the room applies at once", async ({ page }) => {
   // Discrete fields commit immediately, so the object is in its new room now.
   await page.goto("./palace/");
   await page.getByRole("link", { name: "Open The Gallery" }).click();
+  // Entering a room, with the budget `openFirstRoom` gives it.
+  await expect(objectCards(page).first()).toBeVisible({ timeout: 20_000 });
   await expect(
     page.getByRole("button", { name: new RegExp(title) }),
   ).toBeVisible();
