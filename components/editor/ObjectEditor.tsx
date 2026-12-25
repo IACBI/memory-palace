@@ -89,6 +89,9 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  /** Where focus goes when the row that was pressed has left its list. */
+  const connectionsRef = useRef<HTMLDivElement>(null);
+  const connectionsLabelId = useId();
   const typeLabelId = useId();
   const contentId = useId();
   const urlId = useId();
@@ -289,9 +292,14 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
                 "ml-2 inline-flex shrink-0 items-center gap-1 text-accent transition-opacity duration-300",
                 saved && onDisk ? "opacity-100" : "opacity-0",
               )}
-              aria-live="polite"
+              aria-hidden
             >
-              <Check size={12} strokeWidth={2.25} aria-hidden /> Saved
+              <Check size={12} strokeWidth={2.25} /> Saved
+            </span>
+            {/* Beside the flash rather than on it: text that only changes its
+                opacity is never announced, and is always there to be read. */}
+            <span aria-live="polite" className="sr-only">
+              {saved && onDisk ? "Saved" : ""}
             </span>
           </div>
           <IconButton label="Close editor" onClick={closePanel}>
@@ -462,10 +470,19 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
             </button>
           </div>
 
-          <div className="border-t border-border-hair pt-5">
-            <h3 className="mb-2 font-display text-base font-semibold text-text">
+          <div
+            ref={connectionsRef}
+            tabIndex={-1}
+            role="group"
+            aria-labelledby={connectionsLabelId}
+            className="border-t border-border-hair pt-5 focus-visible:outline-none!"
+          >
+            <h2
+              id={connectionsLabelId}
+              className="mb-2 font-display text-base font-semibold text-text"
+            >
               Connections
-            </h3>
+            </h2>
             {objectConnections.length > 0 ? (
               <ul className="mb-3 space-y-1.5">
                 {objectConnections.map(({ connection, other }) => {
@@ -500,7 +517,10 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
                       <IconButton
                         label={`Remove connection to ${other.title}`}
                         className="hover:text-danger"
-                        onClick={() => removeConnection(connection.id)}
+                        onClick={() => {
+                          removeConnection(connection.id);
+                          connectionsRef.current?.focus();
+                        }}
                       >
                         <X size={14} strokeWidth={1.75} aria-hidden />
                       </IconButton>
@@ -514,9 +534,10 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
             <RelationshipPicker
               candidates={candidates}
               rooms={rooms}
-              onPick={(toId, label) =>
-                addConnection(object.id, toId, label || undefined)
-              }
+              onPick={(toId, label) => {
+                addConnection(object.id, toId, label || undefined);
+                connectionsRef.current?.focus();
+              }}
             />
           </div>
         </div>

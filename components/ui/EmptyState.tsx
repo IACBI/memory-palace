@@ -23,9 +23,10 @@ export function EmptyState({
       <span className="relative mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-border-hair bg-surface-2 text-accent">
         <Icon size={24} strokeWidth={1.5} aria-hidden />
       </span>
-      <h3 className="relative font-display text-2xl font-semibold tracking-tight text-text">
+      {/* Always the first heading under the page's `h1`. */}
+      <h2 className="relative font-display text-2xl font-semibold tracking-tight text-text">
         {title}
-      </h3>
+      </h2>
       {hint ? (
         <p className="relative mt-2 max-w-sm text-sm text-muted">{hint}</p>
       ) : null}

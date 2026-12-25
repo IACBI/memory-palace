@@ -1,8 +1,10 @@
 "use client";
 
+import { useRef } from "react";
 import { Compass, Sparkles } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
 import { Kbd } from "@/components/ui/Kbd";
+import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 
 /**
  * The choice a first-time visitor gets instead of silently inheriting the
@@ -18,15 +20,28 @@ export function FirstRun() {
   const hydrationState = usePalaceStore((state) => state.hydrationState);
   const completeFirstRun = usePalaceStore((state) => state.completeFirstRun);
 
-  if (hydrationState !== "first-run") return null;
+  const open = hydrationState === "first-run";
+  // The panel itself, so the welcome is read out before the first choice.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const trapRef = useFocusTrap<HTMLDivElement>(open, {
+    initialFocus: panelRef,
+  });
+
+  if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[var(--z-toast)] flex items-center justify-center overflow-y-auto bg-ground/95 px-5 py-10 backdrop-blur-sm">
+    <div
+      ref={trapRef}
+      className="fixed inset-0 z-[var(--z-toast)] flex items-center justify-center overflow-y-auto bg-ground/95 px-5 py-10 backdrop-blur-sm"
+    >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="first-run-title"
-        className="motion-dialog-in w-full max-w-lg text-center"
+        aria-describedby="first-run-about"
+        className="motion-dialog-in w-full max-w-lg text-center focus-visible:outline-none!"
       >
         {/* h2, not h1: the page behind already owns the document heading, and
             two h1s on one screen is a real navigation problem. */}
@@ -37,7 +52,10 @@ export function FirstRun() {
           Welcome to your
           <span className="block text-accent">Memory Palace</span>
         </h2>
-        <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-muted">
+        <p
+          id="first-run-about"
+          className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-muted"
+        >
           Rooms hold ideas the way places hold memories. Start with an empty
           floor plan, or walk through a furnished one first.
         </p>

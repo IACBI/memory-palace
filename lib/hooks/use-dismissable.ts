@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { pushOverlay } from "@/lib/overlay-stack";
 
 /**
@@ -12,11 +12,14 @@ import { pushOverlay } from "@/lib/overlay-stack";
 export function useDismissable(active: boolean, onDismiss: () => void): void {
   const latest = useRef(onDismiss);
 
-  useEffect(() => {
+  // Before paint, not after it: an overlay whose code has only just arrived is
+  // on screen for a moment before its passive effects run, up to a tenth of a
+  // second in Safari, and an Escape in that moment went nowhere.
+  useLayoutEffect(() => {
     latest.current = onDismiss;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     return pushOverlay(() => latest.current());
   }, [active]);

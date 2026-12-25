@@ -446,6 +446,19 @@ body {
   color: var(--palace-text);
 }
 
+/*
+ * Safari on an iPhone zooms the whole page in when a field set smaller than
+ * 16px takes focus, and leaves it there. Pixels, not rem: the reader can set
+ * the root to 15.
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+}
+
 /* Focus rings — the light, visible only for keyboard users */
 :focus-visible {
   outline: 2px solid var(--palace-accent);

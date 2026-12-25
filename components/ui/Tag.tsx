@@ -43,7 +43,7 @@ export function Tag({
               : "Remove tag"
           }
         >
-          <X size={12} strokeWidth={2} />
+          <X size={12} strokeWidth={2} aria-hidden />
         </button>
       ) : (
         <span className="w-1" aria-hidden />

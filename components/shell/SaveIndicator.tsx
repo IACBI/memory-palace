@@ -65,11 +65,11 @@ export function SaveIndicator() {
     );
   }
 
+  // Not a live region: this changes after every pause in typing and again on
+  // each tick of the clock, and would talk over whatever is being written. The
+  // one state worth interrupting for, not saving, is a toast.
   return (
-    <span
-      className="hidden shrink-0 items-center gap-1.5 text-2xs text-muted sm:flex"
-      aria-live="polite"
-    >
+    <span className="hidden shrink-0 items-center gap-1.5 text-2xs text-muted sm:flex">
       {status === "pending" ? (
         <>
           <span

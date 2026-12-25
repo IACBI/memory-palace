@@ -198,7 +198,11 @@ export function LibraryBody() {
             ))}
           </Select>
 
-          <div className="flex h-11 items-center gap-1 rounded-md border border-border-hair bg-surface p-1">
+          <div
+            role="group"
+            aria-label="Layout"
+            className="flex h-11 items-center gap-1 rounded-md border border-border-hair bg-surface p-1"
+          >
             <button
               type="button"
               onClick={() => setLayout("list")}
@@ -230,7 +234,11 @@ export function LibraryBody() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          role="group"
+          aria-label="Filter by type"
+          className="flex flex-wrap items-center gap-1.5"
+        >
           {(["all", ...OBJECT_TYPES] as const).map((t) => {
             const active = typeFilter === t;
             const label = t === "all" ? "All" : OBJECT_TYPE_META[t].label;
@@ -254,7 +262,7 @@ export function LibraryBody() {
         </div>
 
         <div className="flex items-center justify-between gap-3 pt-1 text-xs text-muted">
-          <span className="tabular">
+          <span role="status" className="tabular">
             {filtered.length} {filtered.length === 1 ? "object" : "objects"}
             {filtersActive ? ` · filtered from ${objects.length}` : ""}
           </span>
@@ -309,12 +317,15 @@ export function LibraryBody() {
                       />
                     </span>
                     {object.pinned ? (
-                      <Pin
-                        size={12}
-                        strokeWidth={1.75}
-                        className="shrink-0 text-accent"
-                        aria-hidden
-                      />
+                      <>
+                        <Pin
+                          size={12}
+                          strokeWidth={1.75}
+                          className="shrink-0 text-accent"
+                          aria-hidden
+                        />
+                        <span className="sr-only">Pinned</span>
+                      </>
                     ) : null}
                   </span>
                   <span className="hidden max-w-[30%] shrink-0 items-center gap-1.5 sm:flex">
@@ -363,12 +374,15 @@ export function LibraryBody() {
                       size="md"
                     />
                     {object.pinned ? (
-                      <Pin
-                        size={13}
-                        strokeWidth={1.75}
-                        className="text-accent"
-                        aria-hidden
-                      />
+                      <>
+                        <Pin
+                          size={13}
+                          strokeWidth={1.75}
+                          className="text-accent"
+                          aria-hidden
+                        />
+                        <span className="sr-only">Pinned</span>
+                      </>
                     ) : null}
                   </div>
                   <h3 className="mt-2.5 line-clamp-2 font-display text-base leading-tight font-semibold tracking-tight text-text">
