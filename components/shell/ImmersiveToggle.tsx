@@ -4,7 +4,11 @@ import { useEffect } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useImmersive } from "@/lib/immersive";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
-import { isEditingText } from "@/lib/shortcuts";
+import {
+  hasCommandModifier,
+  isEditingText,
+  isModalOpen,
+} from "@/lib/shortcuts";
 import { IconButton } from "@/components/ui/IconButton";
 
 /**
@@ -29,9 +33,8 @@ export function ImmersiveToggle({ className }: { className?: string }) {
   // no canvas mounted anywhere else for it to surprise.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key.toLowerCase() !== "f" || isEditingText(event.target))
-        return;
+      if (hasCommandModifier(event) || event.key.toLowerCase() !== "f") return;
+      if (isEditingText(event.target) || isModalOpen()) return;
       event.preventDefault();
       toggle();
     };

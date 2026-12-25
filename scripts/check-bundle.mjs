@@ -9,22 +9,27 @@
 import { readFile, stat } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(
-  /^\/([A-Za-z]:)/,
-  "$1",
-);
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const OUT = join(ROOT, "out");
 const ENTRY = join(OUT, "index.html");
 const BUDGET_FILE = join(ROOT, "bundle-budget.json");
 
 async function readBudget() {
-  try {
-    const raw = await readFile(BUDGET_FILE, "utf8");
-    return JSON.parse(raw).firstLoadGzipBytes ?? null;
-  } catch {
-    return null;
+  // Only a missing file means "no budget". One that is there but unreadable
+  // must fail the check, not switch it off.
+  const raw = await readFile(BUDGET_FILE, "utf8").catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (raw === null) return null;
+  const budget = JSON.parse(raw).firstLoadGzipBytes;
+  if (!Number.isFinite(budget)) {
+    console.error("check-bundle: firstLoadGzipBytes is not a number.");
+    process.exit(1);
   }
+  return budget;
 }
 
 function formatKB(bytes) {
@@ -80,6 +85,11 @@ for (const src of srcs) {
   for (const [name, marker] of MUST_BE_SPLIT) {
     if (text.includes(marker)) leaked.push({ name, marker, rel });
   }
+}
+
+if (files.length === 0) {
+  console.error("check-bundle: found no scripts in out/index.html to measure.");
+  process.exit(1);
 }
 
 files.sort((a, b) => b.gz - a.gz);

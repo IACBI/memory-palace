@@ -12,11 +12,15 @@ import { RoomChamber } from "@/components/palace/RoomChamber";
 import { RoomDialog, type RoomDraft } from "@/components/palace/RoomDialog";
 import { PalaceSkeleton } from "@/components/skeletons/RouteSkeletons";
 import { ImmersiveToggle } from "@/components/shell/ImmersiveToggle";
-import { GRID_COLS, GRID_ROWS, findFreeSlot } from "@/lib/layout";
+import { useDeleteRoom } from "@/lib/hooks/use-delete-room";
+import { GRID_COLS, GRID_ROWS, findOpenSlot, gridRows } from "@/lib/layout";
 import type { Room } from "@/lib/types";
 
 const NEW_ROOM_W = 2;
 const NEW_ROOM_H = 2;
+
+/** Shortest the window's worth of rows may get, in rem. */
+const MIN_PLAN_HEIGHT = 26.25;
 
 export function PalaceBody() {
   const hydrated = useHydrated();
@@ -24,7 +28,7 @@ export function PalaceBody() {
   const objects = usePalaceStore((s) => s.objects);
   const createRoom = usePalaceStore((s) => s.createRoom);
   const updateRoom = usePalaceStore((s) => s.updateRoom);
-  const deleteRoom = usePalaceStore((s) => s.deleteRoom);
+  const deleteRoom = useDeleteRoom();
   const newRoomRequested = usePalaceStore((s) => s.newRoomRequested);
   const clearNewRoomRequest = usePalaceStore((s) => s.clearNewRoomRequest);
   const addToast = useToastStore((s) => s.addToast);
@@ -62,6 +66,9 @@ export function PalaceBody() {
 
   const closeDialog = () => {
     setDialogOpen(false);
+    // Left set, the next "Create a room" reopened the last room edited, and
+    // saved to it even after it had been deleted.
+    setEditRoom(null);
     if (newRoomRequested) clearNewRoomRequest();
   };
 
@@ -70,20 +77,21 @@ export function PalaceBody() {
       updateRoom(editRoom.id, draft);
       addToast({ message: `Saved "${draft.name}"`, variant: "success" });
     } else {
-      const position = findFreeSlot(rooms, NEW_ROOM_W, NEW_ROOM_H);
+      const position = findOpenSlot(rooms, NEW_ROOM_W, NEW_ROOM_H);
       createRoom({ ...draft, position });
       addToast({ message: `Created "${draft.name}"`, variant: "success" });
     }
   };
 
   const handleDelete = () => {
-    if (!deleteTarget) return;
-    const name = deleteTarget.name;
-    deleteRoom(deleteTarget.id);
-    addToast({ message: `Removed "${name}" and its objects` });
+    if (deleteTarget) deleteRoom(deleteTarget);
   };
 
   if (!hydrated) return <PalaceSkeleton />;
+
+  const rows = gridRows(rooms);
+  /** Windowfuls of plan. Past one, it scrolls; rows never get thinner. */
+  const pages = rows / GRID_ROWS;
 
   return (
     <>
@@ -104,15 +112,17 @@ export function PalaceBody() {
         // The plan takes the window rather than a 3:2 card in a reading column
         // — a floor plan of a place should read as the floor of a place. It
         // still scrolls sideways below its minimum width; squeezing 12 columns
-        // onto a phone makes every chamber unreadable instead. `min-h` keeps a
-        // usable plan on a short window, where the stage alone would flatten
+        // onto a phone makes every chamber unreadable instead. `minHeight` keeps
+        // a usable plan on a short window, where the stage alone would flatten
         // the chambers into strips.
         <div className="absolute inset-0 overflow-auto p-4 pt-20 sm:p-6 sm:pt-24">
           <div
-            className="palace-floor relative grid h-full min-h-105 w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3"
+            className="palace-floor relative grid w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3"
             style={{
               gridTemplateColumns: `repeat(${GRID_COLS}, minmax(0, 1fr))`,
-              gridTemplateRows: `repeat(${GRID_ROWS}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+              height: `${pages * 100}%`,
+              minHeight: `${pages * MIN_PLAN_HEIGHT}rem`,
             }}
           >
             {rooms.map((room) => (
@@ -161,6 +171,7 @@ export function PalaceBody() {
         }
         confirmLabel="Delete room"
         danger
+        note="You can undo this from the toast that follows."
       />
     </>
   );

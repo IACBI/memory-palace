@@ -23,7 +23,7 @@ const DIRECTIVES: Array<[string, string]> = [
   ["script-src", "'self' 'unsafe-inline'"],
   // Tailwind and the palette write inline style attributes.
   ["style-src", "'self' 'unsafe-inline'"],
-  // Fonts are self-hosted by next/font; data: covers the SVG noise textures.
+  // Fonts are self-hosted by next/font; the app itself loads no remote images.
   ["img-src", "'self' data: blob:"],
   ["font-src", "'self'"],
   // The app is entirely local-first: it never talks to a server.
@@ -36,7 +36,6 @@ const DIRECTIVES: Array<[string, string]> = [
   ["base-uri", "'self'"],
   ["form-action", "'self'"],
   ["frame-ancestors", "'none'"],
-  ["upgrade-insecure-requests", ""],
 ];
 
 /** The CSP as a single header value. */

@@ -1,8 +1,20 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { PREFS_KEY } from "@/lib/prefs";
+import { downloadStored } from "@/lib/storage/download";
 import { STORAGE_KEY } from "@/lib/storage/local-storage";
+
+const SECONDARY_BUTTON: React.CSSProperties = {
+  minHeight: "2.75rem",
+  padding: "0 1.25rem",
+  borderRadius: "0.5rem",
+  cursor: "pointer",
+  backgroundColor: "transparent",
+  border: "1px solid rgba(238,234,228,0.22)",
+  color: "#eeeae4",
+  font: "500 0.875rem system-ui, sans-serif",
+};
 
 /**
  * The last line of defence: catches errors thrown by the root layout itself,
@@ -14,9 +26,11 @@ import { STORAGE_KEY } from "@/lib/storage/local-storage";
  * by hand whenever the palette is re-hued — nothing enforces it, because this
  * file deliberately cannot import the stylesheet it would need to.
  *
- * Offers a data reset because the most likely way to break the root layout in
- * a local-first app is unreadable storage — without it, a corrupt entry would
- * white-screen the app on every visit with no way back.
+ * Offers a data reset because unreadable storage is one way to break the root
+ * layout, and without it a corrupt entry would white-screen the app on every
+ * visit with no way back. It is not the only way — a failed chunk ends up here
+ * too, over perfectly good data — so the reset asks twice and a download comes
+ * first.
  */
 export default function GlobalError({
   error,
@@ -29,7 +43,13 @@ export default function GlobalError({
     console.error(error);
   }, [error]);
 
+  const [confirming, setConfirming] = useState(false);
+
   const clearAndReload = () => {
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
     try {
       window.localStorage.removeItem(STORAGE_KEY);
       window.localStorage.removeItem(PREFS_KEY);
@@ -74,9 +94,9 @@ export default function GlobalError({
               color: "#a29b92",
             }}
           >
-            Something failed before the app could start. Try again first — if it
-            keeps happening, the data saved in this browser is likely unreadable
-            and clearing it will get you back in.
+            Something failed before the app could start. Your saved palace has
+            not been touched. Try again, then reload the page. If neither helps,
+            download your data before clearing it — clearing cannot be undone.
           </p>
           <div
             style={{
@@ -105,19 +125,26 @@ export default function GlobalError({
             </button>
             <button
               type="button"
-              onClick={clearAndReload}
-              style={{
-                minHeight: "2.75rem",
-                padding: "0 1.25rem",
-                borderRadius: "0.5rem",
-                cursor: "pointer",
-                backgroundColor: "transparent",
-                border: "1px solid rgba(238,234,228,0.22)",
-                color: "#eeeae4",
-                font: "500 0.875rem system-ui, sans-serif",
-              }}
+              onClick={() => window.location.reload()}
+              style={SECONDARY_BUTTON}
             >
-              Clear local data and reload
+              Reload the page
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadStored(STORAGE_KEY)}
+              style={SECONDARY_BUTTON}
+            >
+              Download saved data
+            </button>
+            <button
+              type="button"
+              onClick={clearAndReload}
+              style={SECONDARY_BUTTON}
+            >
+              {confirming
+                ? "Yes, delete my palace and reload"
+                : "Clear local data…"}
             </button>
           </div>
           {error.digest ? (

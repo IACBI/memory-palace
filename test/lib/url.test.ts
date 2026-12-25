@@ -51,6 +51,15 @@ describe("normaliseHref", () => {
     expect(normaliseHref("example.com/path")).toBe("https://example.com/path");
   });
 
+  it("understands a host with a port", () => {
+    expect(normaliseHref("example.com:8080/x")).toBe(
+      "https://example.com:8080/x",
+    );
+    expect(normaliseHref("localhost:3000")).toBe("http://localhost:3000");
+    expect(normaliseHref("javascript:1")).toBeNull();
+    expect(normaliseHref("a.b:alert(1)")).toBeNull();
+  });
+
   it("leaves an explicit scheme alone", () => {
     expect(normaliseHref("http://example.com")).toBe("http://example.com");
     expect(normaliseHref("mailto:a@b.com")).toBe("mailto:a@b.com");

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   linkMidpoint,
   linkPath,
+  movedBy,
   nearestEdgeDirection,
   stubEnd,
   toPixels,
@@ -74,5 +75,26 @@ describe("nearestEdgeDirection", () => {
 describe("stubEnd", () => {
   it("extends from the object toward that edge", () => {
     expect(stubEnd({ x: 20, y: 200 }, SIZE, 30)).toEqual({ x: -10, y: 200 });
+  });
+});
+
+describe("movedBy", () => {
+  it("moves by the distance dragged, wherever the card was held", () => {
+    expect(movedBy({ x: 50, y: 50 }, { x: 80, y: -40 }, SIZE)).toEqual({
+      x: 60,
+      y: 40,
+    });
+  });
+
+  it("stops at the edge of the canvas", () => {
+    expect(movedBy({ x: 50, y: 50 }, { x: -9999, y: 9999 }, SIZE)).toEqual({
+      x: 3,
+      y: 97,
+    });
+  });
+
+  it("stays put on a canvas that has not been measured", () => {
+    const at = { x: 50, y: 50 };
+    expect(movedBy(at, { x: 10, y: 10 }, { width: 0, height: 0 })).toEqual(at);
   });
 });

@@ -25,7 +25,8 @@ export default function GraphPage() {
         <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-text sm:text-3xl">
           Graph
         </h1>
-        <p className="mt-1.5 text-sm text-pretty text-muted">
+        {/* On a phone the room filter sits where this line would run. */}
+        <p className="mt-1.5 text-sm text-pretty text-muted max-sm:hidden">
           Your web of knowledge. Objects are nodes, coloured by room; lines are
           the links between them.
         </p>

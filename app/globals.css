@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A phone held sideways: wide enough for one row, too short for two. */
+@custom-variant short (@media (max-height: 30rem) and (min-width: 35rem));
+
 /*
  * Memory Palace — "Eşik" (threshold).
  *
@@ -100,19 +103,16 @@
    * accelerate away and take roughly half as long. Nothing in this app
    * overshoots or bounces — a room you walk into does not wobble.
    */
-  --duration-instant: 80ms;
   --duration-quick: 140ms;
   --duration-base: 220ms;
   --duration-slow: 320ms;
   --duration-arrive: 460ms;
   --ease-out-quiet: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-out-deep: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
 
   /* How far a surface travels, by its size. Zeroed under reduced motion, which
      is the single lever that removes movement while leaving opacity and colour
      feedback intact. */
-  --motion-distance-sm: 6px;
   --motion-distance-md: 10px;
   --motion-distance-lg: 16px;
   --motion-distance-full: 100%;
@@ -244,11 +244,16 @@
 /*
  * The same three accents, driven down for daylight. Higher specificity than
  * the blocks above, so source order is irrelevant.
+ *
+ * The glow is repeated in each: the dark accent blocks match in either theme
+ * and come after the parchment block, so leaving it out casts a dark-theme glow
+ * into the daylight one.
  */
 :root[data-theme="parchment"][data-accent="copper"] {
   --palace-accent: #8a4a17;
   --palace-accent-hover: #6d3a11;
   --palace-accent-dim: #b5825a;
+  --palace-accent-glow: rgba(26, 24, 21, 0.2);
   --palace-shadow-spill:
     0 0 0 1px rgba(138, 74, 23, 0.18), 0 10px 30px -18px rgba(26, 24, 21, 0.3);
   --palace-selection: rgba(138, 74, 23, 0.2);
@@ -258,6 +263,7 @@
   --palace-accent: #1f5a4d;
   --palace-accent-hover: #164439;
   --palace-accent-dim: #6e9c91;
+  --palace-accent-glow: rgba(26, 24, 21, 0.2);
   --palace-shadow-spill:
     0 0 0 1px rgba(31, 90, 77, 0.18), 0 10px 30px -18px rgba(26, 24, 21, 0.3);
   --palace-selection: rgba(31, 90, 77, 0.2);
@@ -267,6 +273,7 @@
   --palace-accent: #3c4859;
   --palace-accent-hover: #2e3846;
   --palace-accent-dim: #7a8698;
+  --palace-accent-glow: rgba(26, 24, 21, 0.2);
   --palace-shadow-spill:
     0 0 0 1px rgba(60, 72, 89, 0.18), 0 10px 30px -18px rgba(26, 24, 21, 0.3);
   --palace-selection: rgba(60, 72, 89, 0.2);
@@ -310,13 +317,6 @@
 
   --color-on-accent: var(--palace-on-accent);
   --color-danger: var(--palace-danger);
-
-  --color-brass: var(--palette-brass);
-  --color-oxblood: var(--palette-oxblood);
-  --color-forest: var(--palette-forest);
-  --color-ink: var(--palette-ink);
-  --color-plum: var(--palette-plum);
-  --color-umber: var(--palette-umber);
 
   /* Depth, themed. `shadow-raise` on cards, `shadow-overlay` on dialogs,
      `shadow-spill` on a surface the light has reached. */
@@ -837,7 +837,6 @@ body {
  */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --motion-distance-sm: 0px;
     --motion-distance-md: 0px;
     --motion-distance-lg: 0px;
     --motion-distance-full: 0px;
@@ -860,7 +859,6 @@ body {
 }
 
 :root[data-reduce-motion="true"] {
-  --motion-distance-sm: 0px;
   --motion-distance-md: 0px;
   --motion-distance-lg: 0px;
   --motion-distance-full: 0px;

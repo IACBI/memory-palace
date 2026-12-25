@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
 import { useToastStore } from "@/lib/toast-store";
 import type { ObjectType } from "@/lib/types";
+import { isComposingText } from "@/lib/shortcuts";
 import { OBJECT_TYPES, OBJECT_TYPE_META } from "@/lib/object-meta";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -20,7 +21,13 @@ export function QuickAdd() {
 
   const [title, setTitle] = useState("");
   const [type, setType] = useState<ObjectType>("note");
-  const [roomId, setRoomId] = useState(rooms[0]?.id ?? "");
+  const [chosenRoomId, setRoomId] = useState("");
+
+  // Undo can take the chosen room away. The select would show the first room
+  // while the object was filed under the one that no longer exists.
+  const roomId = rooms.some((room) => room.id === chosenRoomId)
+    ? chosenRoomId
+    : (rooms[0]?.id ?? "");
 
   const disabled = !title.trim() || !roomId;
 
@@ -46,7 +53,7 @@ export function QuickAdd() {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
+            if (e.key === "Enter" && !isComposingText(e.nativeEvent)) submit();
           }}
           placeholder="Quick add an object…"
           aria-label="New object title"

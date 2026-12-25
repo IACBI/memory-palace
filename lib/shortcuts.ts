@@ -164,3 +164,35 @@ export function isHelpKey(event: {
   if (event.ctrlKey || event.metaKey || event.altKey) return false;
   return event.key === "?";
 }
+
+/**
+ * Whether a chord belongs to the browser or the OS rather than to a canvas.
+ *
+ * A canvas's single-letter keys have to let these through: `Ctrl+=` is how
+ * someone who needs larger text gets it, and `Ctrl+L` is the address bar.
+ */
+export function hasCommandModifier(event: {
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+}): boolean {
+  return event.ctrlKey || event.metaKey || event.altKey;
+}
+
+/**
+ * Whether a keystroke is part of composing a character, not a command.
+ *
+ * Enter accepts an input method's suggestion before it means "submit". Safari
+ * ends the composition first and marks that Enter only with key code 229.
+ */
+export function isComposingText(event: {
+  isComposing: boolean;
+  keyCode: number;
+}): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+/** Whether a modal is open, so keys meant for the page behind it are not. */
+export function isModalOpen(): boolean {
+  return document.querySelector('[aria-modal="true"]') !== null;
+}

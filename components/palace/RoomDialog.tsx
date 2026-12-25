@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -9,6 +9,7 @@ import { RoomIcon } from "@/components/RoomIcon";
 import { ROOM_ICON_CHOICES, PALETTE_CHOICES } from "@/lib/icon-set";
 import { PALETTE_META, paletteColor } from "@/lib/palette";
 import { cn } from "@/lib/cn";
+import { isComposingText } from "@/lib/shortcuts";
 import type { PaletteKey } from "@/lib/types";
 
 export interface RoomDraft {
@@ -42,6 +43,7 @@ export function RoomDialog({
 }) {
   const [draft, setDraft] = useState<RoomDraft>(initial ?? EMPTY);
   const [wasOpen, setWasOpen] = useState(open);
+  const nameRef = useRef<HTMLInputElement>(null);
   const nameId = useId();
   const descriptionId = useId();
   const iconLabelId = useId();
@@ -63,6 +65,7 @@ export function RoomDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      initialFocus={nameRef}
       title={mode === "create" ? "New room" : "Edit room"}
       description="Name your chamber, then give it an icon and a palette."
       footer={
@@ -86,11 +89,13 @@ export function RoomDialog({
             Name
           </label>
           <Input
+            ref={nameRef}
             id={nameId}
             value={draft.name}
             onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
             onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
+              if (e.key === "Enter" && !isComposingText(e.nativeEvent))
+                submit();
             }}
             placeholder="The Study"
           />

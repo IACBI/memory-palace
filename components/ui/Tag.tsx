@@ -37,7 +37,11 @@ export function Tag({
           type="button"
           onClick={onRemove}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition-quiet hover:bg-surface hover:text-text"
-          aria-label="Remove tag"
+          aria-label={
+            typeof children === "string"
+              ? `Remove tag ${children}`
+              : "Remove tag"
+          }
         >
           <X size={12} strokeWidth={2} />
         </button>

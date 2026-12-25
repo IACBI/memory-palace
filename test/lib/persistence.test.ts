@@ -18,6 +18,9 @@ function fakeAdapter() {
       saves.push(Date.now());
     },
     clear: async () => {},
+    setAside: async () => true,
+    keepCopy: async () => {},
+    subscribe: () => () => {},
   };
   return {
     adapter,
@@ -162,7 +165,7 @@ describe("LocalStorageAdapter quota handling", () => {
 
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeTruthy();
     const loaded = await adapter.load();
-    expect(loaded!.rooms).toHaveLength(1);
+    expect(loaded!.data.rooms).toHaveLength(1);
   });
 
   it("returns null only when nothing is stored", async () => {

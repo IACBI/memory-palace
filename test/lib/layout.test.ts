@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { findFreeSlot, GRID_COLS, GRID_ROWS } from "@/lib/layout";
+import {
+  findFreeSlot,
+  findOpenSlot,
+  GRID_COLS,
+  GRID_ROWS,
+  gridRows,
+} from "@/lib/layout";
 import { makeRoom } from "../factories";
 
 /** Fills the whole grid with 1x1 rooms. */
@@ -70,5 +76,45 @@ describe("findFreeSlot", () => {
     const slot = findFreeSlot(rooms, 2, 2);
     expect(slot.x + slot.w).toBeLessThanOrEqual(GRID_COLS);
     expect(slot.y + slot.h).toBeLessThanOrEqual(GRID_ROWS);
+  });
+});
+
+describe("findOpenSlot", () => {
+  it("agrees with findFreeSlot while the grid has room", () => {
+    expect(findOpenSlot([], 2, 2)).toEqual({ x: 0, y: 0, w: 2, h: 2 });
+  });
+
+  it("adds a row to a full grid instead of covering the first room", () => {
+    expect(findOpenSlot(fullGrid(), 2, 2)).toEqual({
+      x: 0,
+      y: GRID_ROWS,
+      w: 2,
+      h: 2,
+    });
+  });
+
+  it("keeps placing rooms side by side past the first window", () => {
+    const rooms = fullGrid();
+    for (let i = 0; i < 20; i += 1) {
+      const slot = findOpenSlot(rooms, 2, 2);
+      const taken = rooms.some(
+        ({ position: p }) =>
+          slot.x < p.x + p.w &&
+          slot.x + slot.w > p.x &&
+          slot.y < p.y + p.h &&
+          slot.y + slot.h > p.y,
+      );
+      expect(taken).toBe(false);
+      expect(slot.x + slot.w).toBeLessThanOrEqual(GRID_COLS);
+      rooms.push(makeRoom({ position: slot }));
+    }
+    // Six to a row of two: twenty rooms need four, not twenty.
+    expect(gridRows(rooms)).toBe(GRID_ROWS + 8);
+  });
+});
+
+describe("gridRows", () => {
+  it("is never less than a window's worth", () => {
+    expect(gridRows([])).toBe(GRID_ROWS);
   });
 });

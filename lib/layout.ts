@@ -3,14 +3,25 @@ import type { Room, RoomPosition } from "@/lib/types";
 export const GRID_COLS = 12;
 export const GRID_ROWS = 8;
 
+/**
+ * Where the plan stops growing. No palace built by hand gets here; it keeps an
+ * imported room at row nine million from making the plan that tall.
+ */
+export const MAX_GRID_ROWS = 1000;
+
 function overlaps(a: RoomPosition, b: RoomPosition): boolean {
   return (
     a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
   );
 }
 
-function scan(rooms: Room[], w: number, h: number): RoomPosition | null {
-  for (let y = 0; y + h <= GRID_ROWS; y += 1) {
+function scan(
+  rooms: Room[],
+  w: number,
+  h: number,
+  rows: number = GRID_ROWS,
+): RoomPosition | null {
+  for (let y = 0; y + h <= rows; y += 1) {
     for (let x = 0; x + w <= GRID_COLS; x += 1) {
       const candidate: RoomPosition = { x, y, w, h };
       if (!rooms.some((room) => overlaps(room.position, candidate))) {
@@ -45,4 +56,30 @@ export function findFreeSlot(
     if (found) return found;
   }
   return { x: 0, y: 0, w, h };
+}
+
+/** Rows the plan needs to show every room: the window's worth, or more. */
+export function gridRows(rooms: Room[]): number {
+  return rooms.reduce(
+    (rows, { position }) => Math.max(rows, position.y + position.h),
+    GRID_ROWS,
+  );
+}
+
+/**
+ * A slot no other room occupies, adding rows to the plan once it is full.
+ *
+ * {@link findFreeSlot} alone answers a full grid with the origin, which put
+ * each new room on top of the first one with no way to move either.
+ */
+export function findOpenSlot(
+  rooms: Room[],
+  w: number,
+  h: number,
+): RoomPosition {
+  const slot = findFreeSlot(rooms, w, h);
+  if (!rooms.some((room) => overlaps(room.position, slot))) return slot;
+
+  const rows = gridRows(rooms);
+  return scan(rooms, w, h, rows + h) ?? { x: 0, y: rows, w, h };
 }

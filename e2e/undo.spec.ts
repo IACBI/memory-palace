@@ -81,14 +81,24 @@ test("undo does not steal the browser's own undo while typing", async ({
   page,
 }) => {
   await openPalace(page, "./palace/");
+  // Something for the app to undo, or it would pass by having nothing to do.
   await page.getByRole("button", { name: /add room/i }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Must stay");
+  await page.getByRole("button", { name: /create room/i }).click();
+  await expect(
+    page.getByRole("link", { name: "Open Must stay" }),
+  ).toBeVisible();
 
+  await page.getByRole("button", { name: /add room/i }).click();
   const name = page.getByRole("dialog").getByLabel("Name");
   await name.fill("Typed text");
   await name.press("ControlOrMeta+z");
 
-  // The dialog is still open and the app has not undone anything behind it.
   await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("link", { name: "Open Must stay" }),
+  ).toBeVisible();
 });
 
 test("an undone change survives being redone after a reload", async ({

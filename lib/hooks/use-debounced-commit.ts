@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { registerPendingEdit } from "@/lib/pending-edits";
 
 export interface DebouncedCommit<T> {
   /** Queues a write, replacing any still pending. */
@@ -21,9 +22,12 @@ export interface DebouncedCommit<T> {
 export function useDebouncedCommit<T>(
   commit: (value: T) => void,
   delayMs = 400,
+  /** Longest an edit may wait while the typing never pauses. */
+  maxWaitMs = 3000,
 ): DebouncedCommit<T> {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{ value: T } | null>(null);
+  const waitingSince = useRef<number | null>(null);
   const latestCommit = useRef(commit);
 
   useEffect(() => {
@@ -38,27 +42,28 @@ export function useDebouncedCommit<T>(
     const queued = pending.current;
     if (!queued) return;
     pending.current = null;
+    waitingSince.current = null;
     latestCommit.current(queued.value);
   }, []);
 
   const push = useCallback(
     (value: T) => {
       pending.current = { value };
+      waitingSince.current ??= Date.now();
+      const waited = Date.now() - waitingSince.current;
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        const queued = pending.current;
-        if (!queued) return;
-        pending.current = null;
-        latestCommit.current(queued.value);
-      }, delayMs);
+      timer.current = setTimeout(
+        flush,
+        Math.max(0, Math.min(delayMs, maxWaitMs - waited)),
+      );
     },
-    [delayMs],
+    [delayMs, maxWaitMs, flush],
   );
 
   // Unmount is the last chance to write; closing the editor must not drop the
   // final keystrokes.
   useEffect(() => flush, [flush]);
+  useEffect(() => registerPendingEdit(flush), [flush]);
 
   // Nor may closing the tab. Without this, buffering the edit merely moved the
   // data-loss window that the persistence layer's own flush already closes.

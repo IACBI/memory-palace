@@ -1,3 +1,4 @@
+import { foldText, foldWithSource, type FoldedText } from "@/lib/fold";
 import { byUpdatedDesc } from "@/lib/sort";
 import type { KnowledgeObject, Room } from "@/lib/types";
 
@@ -56,9 +57,9 @@ const TOKEN_SCORE = {
 const PHRASE_EXACT = 80;
 const PHRASE_SUBSTRING = 40;
 
-/** Splits a query into lowercase tokens, dropping surrounding whitespace. */
+/** Splits a query into folded tokens, dropping surrounding whitespace. */
 export function tokenize(query: string): string[] {
-  return query.toLowerCase().split(/\s+/).filter(Boolean);
+  return foldText(query).split(/\s+/).filter(Boolean);
 }
 
 /** Characters that count as the start of a new word. */
@@ -131,7 +132,7 @@ function isSubsequence(text: string, token: string): boolean {
 }
 
 /**
- * One record's searchable text, lowercased.
+ * One record's searchable text, folded by `lib/fold.ts`.
  *
  * Every field is folded once and kept, rather than folded inside the scoring
  * loop. The old shape lowercased the *entire note body* once per query token
@@ -140,8 +141,10 @@ function isSubsequence(text: string, token: string): boolean {
  * with how much the reader had written rather than with how many notes they
  * had.
  */
-interface Lowered {
+interface Folded {
   title: string;
+  /** Turns a slice of `title` back into a slice of the title as written. */
+  toSource: FoldedText["toSource"];
   tags: readonly string[];
   content: string;
   meta: readonly string[];
@@ -156,9 +159,9 @@ const NO_STRINGS: readonly string[] = [];
  * every edit replaces the object, so a changed record is a different key and
  * the old entry is collected with it.
  */
-const foldedCache = new WeakMap<Room | KnowledgeObject, Lowered>();
+const foldedCache = new WeakMap<Room | KnowledgeObject, Folded>();
 
-function fold(record: Room | KnowledgeObject, build: () => Lowered): Lowered {
+function fold(record: Room | KnowledgeObject, build: () => Folded): Folded {
   const cached = foldedCache.get(record);
   if (cached) return cached;
   const folded = build();
@@ -166,23 +169,28 @@ function fold(record: Room | KnowledgeObject, build: () => Lowered): Lowered {
   return folded;
 }
 
-function foldRoom(room: Room): Lowered {
+function foldTitle(title: string): Pick<Folded, "title" | "toSource"> {
+  const { text, toSource } = foldWithSource(title);
+  return { title: text, toSource };
+}
+
+function foldRoom(room: Room): Folded {
   return fold(room, () => ({
-    title: room.name.toLowerCase(),
+    ...foldTitle(room.name),
     tags: NO_STRINGS,
-    content: room.description ? room.description.toLowerCase() : "",
+    content: foldText(room.description ?? ""),
     meta: NO_STRINGS,
   }));
 }
 
-function foldObject(object: KnowledgeObject): Lowered {
+function foldObject(object: KnowledgeObject): Folded {
   return fold(object, () => ({
-    title: object.title.toLowerCase(),
-    tags: object.tags.map((tag) => tag.toLowerCase()),
-    content: object.content ? object.content.toLowerCase() : "",
+    ...foldTitle(object.title),
+    tags: object.tags.map(foldText),
+    content: foldText(object.content ?? ""),
     meta: [object.url, object.fileName]
       .filter((value): value is string => Boolean(value))
-      .map((value) => value.toLowerCase()),
+      .map(foldText),
   }));
 }
 
@@ -194,7 +202,7 @@ interface TokenHit {
 
 const NO_HIT: TokenHit = { score: 0, titleRanges: [] };
 
-function scoreTokenAgainst(token: string, record: Lowered): TokenHit {
+function scoreTokenAgainst(token: string, record: Folded): TokenHit {
   const { title } = record;
   let score = 0;
 
@@ -235,7 +243,7 @@ function scoreTokenAgainst(token: string, record: Lowered): TokenHit {
 function scoreRecord(
   tokens: string[],
   phrase: string,
-  record: Lowered,
+  record: Folded,
 ): TokenHit | null {
   const { title } = record;
   let total = 0;
@@ -255,7 +263,12 @@ function scoreRecord(
     else if (title.includes(phrase)) total += PHRASE_SUBSTRING;
   }
 
-  return { score: total, titleRanges: mergeRanges(ranges) };
+  return {
+    score: total,
+    titleRanges: mergeRanges(
+      ranges.map(({ start, end }) => record.toSource(start, end)),
+    ),
+  };
 }
 
 /**
@@ -270,7 +283,7 @@ export function searchPalace(
   rooms: Room[],
   objects: KnowledgeObject[],
 ): SearchResults {
-  const phrase = query.trim().toLowerCase().replace(/\s+/g, " ");
+  const phrase = foldText(query).trim().replace(/\s+/g, " ");
   const tokens = tokenize(phrase);
   if (tokens.length === 0) return { rooms: [], objects: [] };
 

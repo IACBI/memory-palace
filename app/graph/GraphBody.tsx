@@ -5,6 +5,7 @@ import { Share2 } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
 import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { loadGraphView } from "@/components/shell/lazy-chunks";
 import { GraphSkeleton } from "@/components/skeletons/RouteSkeletons";
 
 /**
@@ -13,10 +14,10 @@ import { GraphSkeleton } from "@/components/skeletons/RouteSkeletons";
  * `ssr: false` because the simulation needs layout measurements that do not
  * exist on the server; the skeleton is the server-rendered stand-in.
  */
-const GraphView = dynamic(
-  () => import("@/components/graph/GraphView").then((m) => m.GraphView),
-  { ssr: false, loading: () => <GraphSkeleton /> },
-);
+const GraphView = dynamic(loadGraphView, {
+  ssr: false,
+  loading: () => <GraphSkeleton />,
+});
 
 export function GraphBody() {
   const hydrated = useHydrated();

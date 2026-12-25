@@ -68,11 +68,16 @@ export function LibraryBody() {
     [objects],
   );
 
+  // A room or tag can vanish while it is being filtered on. The select then
+  // shows "All", so the list has to agree with it.
+  const activeRoom = roomById.has(roomFilter) ? roomFilter : "all";
+  const activeTag = allTags.includes(tagFilter) ? tagFilter : "all";
+
   const filtersActive =
     query.trim() !== "" ||
-    roomFilter !== "all" ||
+    activeRoom !== "all" ||
     typeFilter !== "all" ||
-    tagFilter !== "all";
+    activeTag !== "all";
 
   /**
    * Search hits keyed by object id, so the list can both filter on them and
@@ -92,11 +97,11 @@ export function LibraryBody() {
     let list = objects;
 
     if (matchesById) list = list.filter((o) => matchesById.has(o.id));
-    if (roomFilter !== "all")
-      list = list.filter((o) => o.roomId === roomFilter);
+    if (activeRoom !== "all")
+      list = list.filter((o) => o.roomId === activeRoom);
     if (typeFilter !== "all") list = list.filter((o) => o.type === typeFilter);
-    if (tagFilter !== "all")
-      list = list.filter((o) => o.tags.includes(tagFilter));
+    if (activeTag !== "all")
+      list = list.filter((o) => o.tags.includes(activeTag));
 
     const byRoom = (a: KnowledgeObject, b: KnowledgeObject) => {
       const roomA = roomById.get(a.roomId)?.name ?? "";
@@ -112,12 +117,14 @@ export function LibraryBody() {
     }[sort];
 
     return [...list].sort(pinnedFirst(order));
-  }, [objects, matchesById, roomFilter, typeFilter, tagFilter, sort, roomById]);
+  }, [objects, matchesById, activeRoom, typeFilter, activeTag, sort, roomById]);
 
-  // Long result sets render a page at a time as the reader scrolls.
+  // Long result sets render a page at a time as the reader scrolls. Reset by
+  // what was asked for, not by the resulting array: that is a new one on every
+  // edit, and editing the two-hundredth row threw the reader back to the first.
   const { limit, sentinelRef, hasMore } = useIncrementalList(
     filtered.length,
-    filtered,
+    JSON.stringify([deferredQuery, activeRoom, typeFilter, activeTag, sort]),
   );
   const visible = useMemo(() => filtered.slice(0, limit), [filtered, limit]);
 
@@ -151,7 +158,7 @@ export function LibraryBody() {
           </div>
 
           <Select
-            value={roomFilter}
+            value={activeRoom}
             onChange={(e) => setRoomFilter(e.target.value)}
             aria-label="Filter by room"
             className="w-44"
@@ -165,7 +172,7 @@ export function LibraryBody() {
           </Select>
 
           <Select
-            value={tagFilter}
+            value={activeTag}
             onChange={(e) => setTagFilter(e.target.value)}
             aria-label="Filter by tag"
             className="w-40"

@@ -279,3 +279,28 @@ describe("the folded-text cache", () => {
     }
   });
 });
+
+describe("searching in Turkish", () => {
+  const find = (query: string, title: string, content = "") =>
+    searchPalace(query, [], [makeObject({ title, content })]).objects[0];
+  const marked = (query: string, title: string) =>
+    find(query, title).matches.map((m) => title.slice(m.start, m.end));
+
+  it("finds a dotless ı under its capital I", () => {
+    expect(marked("ışık", "Işık deneyi")).toEqual(["Işık"]);
+    expect(marked("ışık", "IŞIK DENEYİ")).toEqual(["IŞIK"]);
+  });
+
+  it("finds a dotted İ in a title and in the text of a note", () => {
+    expect(marked("istanbul", "İstanbul gezisi")).toEqual(["İstanbul"]);
+    expect(find("istanbul", "Gezi", "İstanbul notları")).toBeDefined();
+  });
+
+  it("does not require a Turkish keyboard", () => {
+    expect(marked("sifre", "Şifre listesi")).toEqual(["Şifre"]);
+  });
+
+  it("marks the right letters after an İ", () => {
+    expect(marked("kitap", "İİİ kitaplığı")).toEqual(["kitap"]);
+  });
+});

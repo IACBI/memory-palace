@@ -32,7 +32,14 @@ import {
   hubIds,
   nodeRadius,
 } from "@/lib/graph-metrics";
+import {
+  clampZoom,
+  fitTransform,
+  stepAround,
+  type Transform,
+} from "@/lib/graph-view";
 import { linkPath } from "@/lib/canvas-links";
+import { hasCommandModifier } from "@/lib/shortcuts";
 import { prefersReducedMotion } from "@/lib/prefs";
 import { paletteColor } from "@/lib/palette";
 import { cn } from "@/lib/cn";
@@ -43,26 +50,17 @@ import type { KnowledgeObject, Room } from "@/lib/types";
 const WIDTH = 960;
 const HEIGHT = 640;
 
+/** px before a press on a node becomes a drag, as on a room's cards. */
+const DRAG_THRESHOLD = 4;
+
 interface GNode extends SimulationNodeDatum {
   id: string;
-  title: string;
-  roomId: string;
   degree: number;
 }
 
 interface GLink extends SimulationLinkDatum<GNode> {
   id: string;
   label?: string;
-}
-
-interface Transform {
-  x: number;
-  y: number;
-  k: number;
-}
-
-function clamp(v: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, v));
 }
 
 export function GraphView({
@@ -85,7 +83,12 @@ export function GraphView({
     ox: number;
     oy: number;
   } | null>(null);
-  const dragRef = useRef<{ id: string; moved: boolean } | null>(null);
+  const dragRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
   const rafRef = useRef<number | null>(null);
   const helpId = useId();
   const nodeIdPrefix = useId();
@@ -96,7 +99,8 @@ export function GraphView({
   });
   const [hovered, setHovered] = useState<string | null>(null);
   const [cursorId, setCursorId] = useState<string | null>(null);
-  const [neighbourCursor, setNeighbourCursor] = useState<string | null>(null);
+  /** The node whose connections ↑ and ↓ are stepping through. */
+  const [hubId, setHubId] = useState<string | null>(null);
   const [focusRooms, setFocusRooms] = useState<Set<string>>(new Set());
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 });
 
@@ -152,11 +156,16 @@ export function GraphView({
     [objects, connections],
   );
 
-  /** Titles are read at paint time, so renaming never re-runs the layout. */
-  const titleById = useMemo(
-    () => new Map(objects.map((o) => [o.id, o.title])),
+  /**
+   * Titles and rooms are read at paint time: neither re-runs the layout, and a
+   * node that kept its own copy went on wearing its old room's colour.
+   */
+  const objectById = useMemo(
+    () => new Map(objects.map((o) => [o.id, o])),
     [objects],
   );
+  const titleOf = (id: string) => objectById.get(id)?.title ?? "";
+  const roomOf = (id: string) => objectById.get(id)?.roomId ?? "";
 
   // Counted once per data change rather than per room per render: the tick
   // handler re-renders this component on every animation frame while the
@@ -188,31 +197,11 @@ export function GraphView({
    * screen" a property of the view rather than a hope about the physics.
    */
   const fitToView = useCallback(() => {
-    const settled = nodesRef.current;
-    if (settled.length === 0) return;
-
-    const padding = 48;
-    const xs = settled.map((node) => node.x ?? 0);
-    const ys = settled.map((node) => node.y ?? 0);
-    const minX = Math.min(...xs) - padding;
-    const maxX = Math.max(...xs) + padding;
-    const minY = Math.min(...ys) - padding;
-    const maxY = Math.max(...ys) + padding;
-
-    const { w: viewW, h: viewH } = viewRef.current;
-    const k = clamp(
-      Math.min(
-        viewW / Math.max(1, maxX - minX),
-        viewH / Math.max(1, maxY - minY),
-      ),
-      0.4,
-      2,
-    );
-    setTransform({
-      k,
-      x: WIDTH / 2 - ((minX + maxX) / 2) * k,
-      y: HEIGHT / 2 - ((minY + maxY) / 2) * k,
+    const fitted = fitTransform(nodesRef.current, viewRef.current, {
+      x: WIDTH / 2,
+      y: HEIGHT / 2,
     });
+    if (fitted) setTransform(fitted);
   }, []);
 
   // Build & run the force simulation whenever the graph's shape changes.
@@ -232,8 +221,6 @@ export function GraphView({
       const existing = prev.get(o.id);
       return {
         id: o.id,
-        title: o.title,
-        roomId: o.roomId,
         degree: degree.get(o.id) ?? 0,
         x: existing?.x ?? WIDTH / 2 + (Math.random() - 0.5) * 200,
         y: existing?.y ?? HEIGHT / 2 + (Math.random() - 0.5) * 200,
@@ -354,26 +341,48 @@ export function GraphView({
   const onNodePointerDown = (e: React.PointerEvent, node: GNode) => {
     e.stopPropagation();
     (e.target as Element).setPointerCapture?.(e.pointerId);
-    dragRef.current = { id: node.id, moved: false };
+    dragRef.current = {
+      id: node.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+    };
+    // Held still, so a node in a settling graph is not carried out from under
+    // the pointer. The layout is only woken once this turns into a drag.
     node.fx = node.x;
     node.fy = node.y;
-    simRef.current?.alphaTarget(0.3).restart();
   };
   const onNodePointerMove = (e: React.PointerEvent, node: GNode) => {
-    if (dragRef.current?.id !== node.id) return;
-    dragRef.current.moved = true;
+    const drag = dragRef.current;
+    if (drag?.id !== node.id) return;
+    if (!drag.moved) {
+      const distance = Math.hypot(
+        e.clientX - drag.startX,
+        e.clientY - drag.startY,
+      );
+      if (distance < DRAG_THRESHOLD) return;
+      drag.moved = true;
+      simRef.current?.alphaTarget(0.3).restart();
+    }
     const p = screenToSim(e.clientX, e.clientY);
     node.fx = p.x;
     node.fy = p.y;
   };
-  const onNodePointerUp = (e: React.PointerEvent, node: GNode) => {
-    if (dragRef.current?.id !== node.id) return;
-    const wasDrag = dragRef.current.moved;
+  /** Lets go of a node, and says whether it had been dragged anywhere. */
+  const releaseNode = (node: GNode): boolean => {
+    const moved = dragRef.current?.moved ?? false;
     dragRef.current = null;
     node.fx = null;
     node.fy = null;
     simRef.current?.alphaTarget(0);
-    if (!wasDrag) openObject(node.id);
+    return moved;
+  };
+  const onNodePointerUp = (node: GNode) => {
+    if (dragRef.current?.id !== node.id) return;
+    if (!releaseNode(node)) openObject(node.id);
+  };
+  const onNodePointerCancel = (node: GNode) => {
+    if (dragRef.current?.id === node.id) releaseNode(node);
   };
 
   // --- Pan & zoom ---
@@ -429,7 +438,7 @@ export function GraphView({
       );
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
       setTransform((t) => {
-        const k = clamp(t.k * factor, 0.4, 3);
+        const k = clampZoom(t.k * factor);
         return {
           k,
           x: pt.x - ((pt.x - t.x) / t.k) * k,
@@ -456,22 +465,26 @@ export function GraphView({
    * Traversal order for the keyboard, grouped by room then title.
    *
    * Deliberately not the simulation's node order: that is seeded randomly, so
-   * "next node" would mean something different on every visit.
+   * "next node" would mean something different on every visit. Nor derived from
+   * the painted nodes, which are a new array on every frame of a settling
+   * layout and made this a sort of the whole palace per frame.
    */
   const orderedIds = useMemo(
     () =>
-      [...nodes]
+      [...objects]
         .sort((a, b) => {
           const roomA = roomById.get(a.roomId)?.name ?? "";
           const roomB = roomById.get(b.roomId)?.name ?? "";
-          return (
-            roomA.localeCompare(roomB) ||
-            (titleById.get(a.id) ?? "").localeCompare(titleById.get(b.id) ?? "")
-          );
+          return roomA.localeCompare(roomB) || a.title.localeCompare(b.title);
         })
-        .map((n) => n.id),
-    [nodes, roomById, titleById],
+        .map((o) => o.id),
+    [objects, roomById],
   );
+
+  // The object under the cursor or the pointer can be deleted in the editor.
+  // Left in charge of the highlight, it dimmed every node that remained.
+  const liveCursorId = cursorId && objectById.has(cursorId) ? cursorId : null;
+  const liveHoveredId = hovered && objectById.has(hovered) ? hovered : null;
 
   /**
    * The node under the pointer *or* under the keyboard cursor.
@@ -479,13 +492,13 @@ export function GraphView({
    * Merged deliberately: neighbour highlighting and dimming used to be
    * mouse-only, so a keyboard user got no equivalent of hovering.
    */
-  const activeId = cursorId ?? hovered;
+  const activeId = liveCursorId ?? liveHoveredId;
   const activeSet = activeId
     ? new Set<string>([activeId, ...(neighbors.get(activeId) ?? [])])
     : null;
 
   const isDimmed = (node: GNode): boolean => {
-    if (focusRooms.size > 0 && !focusRooms.has(node.roomId)) return true;
+    if (focusRooms.size > 0 && !focusRooms.has(roomOf(node.id))) return true;
     if (activeSet && !activeSet.has(node.id)) return true;
     return false;
   };
@@ -500,50 +513,38 @@ export function GraphView({
     }));
   }, []);
 
-  const moveCursor = useCallback(
-    (delta: number) => {
-      if (orderedIds.length === 0) return;
-      const current = cursorId ? orderedIds.indexOf(cursorId) : -1;
-      const next =
-        (((current + delta) % orderedIds.length) + orderedIds.length) %
-        orderedIds.length;
-      const id = orderedIds[next];
-      setCursorId(id);
-      centreOn(nodeById.get(id));
-    },
-    [orderedIds, cursorId, nodeById, centreOn],
-  );
+  const moveCursorTo = (id: string | null) => {
+    if (id === null) return;
+    setCursorId(id);
+    centreOn(nodeById.get(id));
+  };
 
-  /** Steps around the neighbours of the node the cursor is on. */
-  const moveToNeighbour = useCallback(
-    (delta: number) => {
-      if (!cursorId) return moveCursor(delta);
-      const around = [...(neighbors.get(cursorId) ?? [])].sort((a, b) =>
-        (titleById.get(a) ?? "").localeCompare(titleById.get(b) ?? ""),
-      );
-      if (around.length === 0) return;
-      const current = around.indexOf(neighbourCursor ?? "");
-      const next =
-        (((current + delta) % around.length) + around.length) % around.length;
-      const id = around[next];
-      setNeighbourCursor(id);
-      setCursorId(id);
-      centreOn(nodeById.get(id));
-    },
-    [
-      cursorId,
-      neighbors,
-      titleById,
-      neighbourCursor,
-      nodeById,
-      centreOn,
-      moveCursor,
-    ],
-  );
+  const moveCursor = (delta: 1 | -1) => {
+    setHubId(null);
+    moveCursorTo(stepAround(orderedIds, liveCursorId, delta));
+  };
+
+  /**
+   * Steps around the connections of the node the cursor was on when it began.
+   *
+   * That node stays the hub until ← or → leaves it. Re-reading the connections
+   * of each node landed on instead went straight back to where it came from, so
+   * all but the first were unreachable.
+   */
+  const moveToNeighbour = (delta: 1 | -1) => {
+    if (!liveCursorId) return moveCursor(delta);
+    const hub =
+      hubId && neighbors.get(hubId)?.has(liveCursorId) ? hubId : liveCursorId;
+    const around = [...(neighbors.get(hub) ?? [])].sort((a, b) =>
+      titleOf(a).localeCompare(titleOf(b)),
+    );
+    setHubId(hub);
+    moveCursorTo(stepAround(around, liveCursorId, delta));
+  };
 
   const zoomBy = useCallback((factor: number) => {
     setTransform((t) => {
-      const k = clamp(t.k * factor, 0.4, 3);
+      const k = clampZoom(t.k * factor);
       const cx = WIDTH / 2;
       const cy = HEIGHT / 2;
       return {
@@ -555,6 +556,7 @@ export function GraphView({
   }, []);
 
   const onSvgKeyDown = (event: React.KeyboardEvent) => {
+    if (hasCommandModifier(event)) return;
     const pan = event.shiftKey ? 80 : 0;
     switch (event.key) {
       case "ArrowRight":
@@ -579,13 +581,13 @@ export function GraphView({
         break;
       case "Enter":
       case " ":
-        if (!cursorId) break;
+        if (!liveCursorId) break;
         event.preventDefault();
-        openObject(cursorId);
+        openObject(liveCursorId);
         break;
       case "Escape":
         setCursorId(null);
-        setNeighbourCursor(null);
+        setHubId(null);
         break;
       case "+":
       case "=":
@@ -607,13 +609,13 @@ export function GraphView({
 
   /** What the live region reads out as the cursor moves. */
   const cursorAnnouncement = (() => {
-    if (!cursorId) return "";
-    const node = nodeById.get(cursorId);
+    if (!liveCursorId) return "";
+    const node = nodeById.get(liveCursorId);
     if (!node) return "";
-    const position = orderedIds.indexOf(cursorId) + 1;
-    const room = roomById.get(node.roomId)?.name ?? "Unassigned";
+    const position = orderedIds.indexOf(liveCursorId) + 1;
+    const room = roomById.get(roomOf(node.id))?.name ?? "Unassigned";
     const links = node.degree;
-    return `${titleById.get(cursorId) ?? node.title}. ${room}. ${links} ${
+    return `${titleOf(liveCursorId)}. ${room}. ${links} ${
       links === 1 ? "connection" : "connections"
     }. Node ${position} of ${orderedIds.length}.`;
   })();
@@ -630,14 +632,15 @@ export function GraphView({
           onPointerDown={onBgPointerDown}
           onPointerMove={onBgPointerMove}
           onPointerUp={onBgPointerUp}
+          onPointerCancel={onBgPointerUp}
           onKeyDown={onSvgKeyDown}
-          onBlur={() => setNeighbourCursor(null)}
+          onBlur={() => setHubId(null)}
           tabIndex={0}
           role="listbox"
           aria-label="Knowledge graph"
           aria-describedby={helpId}
           aria-activedescendant={
-            cursorId ? `${nodeIdPrefix}-${cursorId}` : undefined
+            liveCursorId ? `${nodeIdPrefix}-${liveCursorId}` : undefined
           }
         >
           <g
@@ -656,9 +659,12 @@ export function GraphView({
               const dim =
                 (activeSet && !(activeSet.has(s.id) && activeSet.has(t.id))) ||
                 (focusRooms.size > 0 &&
-                  !(focusRooms.has(s.roomId) || focusRooms.has(t.roomId)));
+                  !(
+                    focusRooms.has(roomOf(s.id)) || focusRooms.has(roomOf(t.id))
+                  ));
               const isHoverLink =
-                hovered && (s.id === hovered || t.id === hovered);
+                liveHoveredId &&
+                (s.id === liveHoveredId || t.id === liveHoveredId);
               return (
                 <g key={link.id}>
                   {/* Curved, using the same helper as the room canvas: with
@@ -691,7 +697,7 @@ export function GraphView({
             })}
 
             {nodes.map((node) => {
-              const room = roomById.get(node.roomId);
+              const room = roomById.get(roomOf(node.id));
               const color = room
                 ? paletteColor(room.palette)
                 : "var(--palace-muted)";
@@ -703,9 +709,9 @@ export function GraphView({
                   key={node.id}
                   id={`${nodeIdPrefix}-${node.id}`}
                   role="option"
-                  aria-selected={cursorId === node.id}
-                  aria-label={`${titleById.get(node.id) ?? node.title}, ${
-                    roomById.get(node.roomId)?.name ?? "Unassigned"
+                  aria-selected={liveCursorId === node.id}
+                  aria-label={`${titleOf(node.id)}, ${
+                    roomById.get(roomOf(node.id))?.name ?? "Unassigned"
                   }, ${node.degree} ${
                     node.degree === 1 ? "connection" : "connections"
                   }`}
@@ -713,7 +719,8 @@ export function GraphView({
                   className="cursor-pointer"
                   onPointerDown={(e) => onNodePointerDown(e, node)}
                   onPointerMove={(e) => onNodePointerMove(e, node)}
-                  onPointerUp={(e) => onNodePointerUp(e, node)}
+                  onPointerUp={() => onNodePointerUp(node)}
+                  onPointerCancel={() => onNodePointerCancel(node)}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() =>
                     setHovered((h) => (h === node.id ? null : h))
@@ -726,7 +733,7 @@ export function GraphView({
                     <circle r={r * 2.4} fill={color} opacity={0.1} />
                   ) : null}
                   {/* A second ring marks the keyboard cursor distinctly from hover. */}
-                  {cursorId === node.id ? (
+                  {liveCursorId === node.id ? (
                     <circle
                       r={r + 5}
                       fill="none"
@@ -760,7 +767,7 @@ export function GraphView({
                         strokeWidth: 3,
                       }}
                     >
-                      {titleById.get(node.id) ?? node.title}
+                      {titleOf(node.id)}
                     </text>
                   ) : null}
                 </g>

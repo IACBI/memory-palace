@@ -92,7 +92,7 @@ describe("objects", () => {
     store().updateObject(object.id, { title: "Renamed" });
     const updated = store().objects[0];
     expect(updated.title).toBe("Renamed");
-    expect(new Date(updated.updatedAt).getTime()).toBeGreaterThanOrEqual(
+    expect(new Date(updated.updatedAt).getTime()).toBeGreaterThan(
       new Date(object.createdAt).getTime(),
     );
   });

@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
+import { useSaveStatus } from "@/lib/persistence";
 import { useToastStore } from "@/lib/toast-store";
 import type { KnowledgeObject, ObjectType } from "@/lib/types";
 import { OBJECT_TYPE_META, OBJECT_TYPES } from "@/lib/object-meta";
@@ -36,6 +37,17 @@ interface TextDraft {
   content: string;
   url: string;
   fileName: string;
+}
+
+const DRAFT_FIELDS = ["title", "content", "url", "fileName"] as const;
+
+function toDraft(object: KnowledgeObject | null): TextDraft {
+  return {
+    title: object?.title ?? "",
+    content: object?.content ?? "",
+    url: object?.url ?? "",
+    fileName: object?.fileName ?? "",
+  };
 }
 
 const FIELD_LABEL = "mb-1.5 block text-xs tracking-widest text-muted uppercase";
@@ -69,6 +81,7 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
   const openObject = usePalaceStore((s) => s.openObject);
   const closeObject = usePalaceStore((s) => s.closeObject);
   const addToast = useToastStore((s) => s.addToast);
+  const onDisk = useSaveStatus((s) => s.status === "saved");
 
   const object = objects.find((o) => o.id === objectId) ?? null;
 
@@ -88,12 +101,7 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
    * ones (type, room, tags, pin) go straight through — they are not
    * high-frequency and the UI should reflect them at once.
    */
-  const [draft, setDraft] = useState<TextDraft>(() => ({
-    title: object?.title ?? "",
-    content: object?.content ?? "",
-    url: object?.url ?? "",
-    fileName: object?.fileName ?? "",
-  }));
+  const [draft, setDraft] = useState<TextDraft>(() => toDraft(object));
 
   const flashSaved = useCallback(() => {
     setSaved(true);
@@ -101,14 +109,25 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
     savedTimer.current = setTimeout(() => setSaved(false), 1600);
   }, []);
 
+  /** The draft as of now, and as last written to the store. */
+  const latest = useRef(draft);
+  const written = useRef(draft);
+
   const writeText = useCallback(
     (value: TextDraft) => {
-      updateObject(objectId, {
-        title: value.title,
-        content: value.content,
-        url: value.url || undefined,
-        fileName: value.fileName || undefined,
-      });
+      // Only the fields that were typed in: the rest of a draft may be older
+      // than what another tab has just saved.
+      const last = written.current;
+      const patch: Partial<KnowledgeObject> = {};
+      if (value.title !== last.title) patch.title = value.title;
+      if (value.content !== last.content) patch.content = value.content;
+      if (value.url !== last.url) patch.url = value.url || undefined;
+      if (value.fileName !== last.fileName) {
+        patch.fileName = value.fileName || undefined;
+      }
+      written.current = value;
+      if (Object.keys(patch).length === 0) return;
+      updateObject(objectId, patch);
       flashSaved();
     },
     [objectId, updateObject, flashSaved],
@@ -121,13 +140,39 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
 
   const editText = useCallback(
     (patch: Partial<TextDraft>) => {
-      setDraft((previous) => {
-        const next = { ...previous, ...patch };
-        text.push(next);
-        return next;
-      });
+      const next = { ...latest.current, ...patch };
+      latest.current = next;
+      setDraft(next);
+      text.push(next);
     },
     [text],
+  );
+
+  // Another tab's document can replace the object under an open panel. Fields
+  // nobody is typing in follow it; the rest keep what was typed and are written
+  // on top. Remounting instead would lose the draft and the caret.
+  useEffect(
+    () =>
+      usePalaceStore.subscribe((state, previous) => {
+        if (state.documentEpoch === previous.documentEpoch) return;
+        const theirs = state.objects.find((o) => o.id === objectId);
+        if (!theirs) return;
+        const incoming = toDraft(theirs);
+        const next = { ...latest.current };
+        let dirty = false;
+        for (const field of DRAFT_FIELDS) {
+          if (latest.current[field] === written.current[field]) {
+            next[field] = incoming[field];
+          } else {
+            dirty = true;
+          }
+        }
+        written.current = incoming;
+        latest.current = next;
+        setDraft(next);
+        if (dirty) text.push(next);
+      }),
+    [objectId, text],
   );
 
   /**
@@ -195,7 +240,13 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
       message: `Removed "${snapshot.title}"`,
       action: {
         label: "Undo",
-        onClick: () => restoreObject(snapshot, related),
+        onClick: () => {
+          if (restoreObject(snapshot, related)) return;
+          addToast({
+            message: `"${snapshot.title}" can't come back — its room has been deleted.`,
+            variant: "error",
+          });
+        },
       },
     });
   };
@@ -214,7 +265,7 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
         role="dialog"
         aria-modal="true"
         aria-label={`Edit ${object.title || "object"}`}
-        className="motion-slide-over-in fixed top-0 right-0 z-[var(--z-toast)] flex h-full w-full flex-col border-l border-border-strong bg-surface sm:max-w-105"
+        className="motion-slide-over-in fixed top-0 right-0 z-[var(--z-overlay)] flex h-full w-full flex-col border-l border-border-strong bg-surface sm:max-w-105"
         style={{
           boxShadow: `inset 4px 0 0 0 ${accent}, -24px 0 80px -24px rgba(0,0,0,0.8)`,
         }}
@@ -236,7 +287,7 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
             <span
               className={cn(
                 "ml-2 inline-flex shrink-0 items-center gap-1 text-accent transition-opacity duration-300",
-                saved ? "opacity-100" : "opacity-0",
+                saved && onDisk ? "opacity-100" : "opacity-0",
               )}
               aria-live="polite"
             >

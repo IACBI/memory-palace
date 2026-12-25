@@ -2,9 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, CloudOff } from "lucide-react";
-import { useSaveStatus } from "@/lib/persistence";
+import { useSaveStatus, type SaveFailure } from "@/lib/persistence";
 import { useToastStore } from "@/lib/toast-store";
 import { relativeTime } from "@/lib/activity-text";
+
+const FAILURE_MESSAGE: Record<SaveFailure, string> = {
+  quota:
+    "Your palace could not be saved — browser storage is full. Export a backup from Settings to keep your work.",
+  unavailable:
+    "Your palace is not being saved — this browser is blocking storage for the site. Export a backup from Settings before you close it.",
+  unknown:
+    "Your palace could not be saved. Export a backup from Settings to keep your work.",
+};
 
 /**
  * Shows where the user's work stands.
@@ -17,8 +26,10 @@ import { relativeTime } from "@/lib/activity-text";
 export function SaveIndicator() {
   const status = useSaveStatus((s) => s.status);
   const lastSavedAt = useSaveStatus((s) => s.lastSavedAt);
+  const failure = useSaveStatus((s) => s.failure);
   const addToast = useToastStore((s) => s.addToast);
-  const warnedRef = useRef(false);
+  const dismissToast = useToastStore((s) => s.dismissToast);
+  const warningRef = useRef<string | null>(null);
 
   // Re-render on a slow tick so "4s ago" does not go stale while idle.
   const [, setTick] = useState(0);
@@ -28,20 +39,20 @@ export function SaveIndicator() {
     return () => clearInterval(timer);
   }, [status]);
 
+  // Keyed on the failure, which outlives the `pending` of the next attempt:
+  // following the status would raise the same warning again on every edit.
   useEffect(() => {
-    if (status !== "error") {
-      warnedRef.current = false;
-      return;
-    }
-    if (warnedRef.current) return;
-    warnedRef.current = true;
-    addToast({
-      message:
-        "Your palace could not be saved — browser storage is full. Export a backup from Settings to keep your work.",
+    if (!failure) return;
+    warningRef.current = addToast({
+      message: FAILURE_MESSAGE[failure],
       variant: "error",
       duration: Number.POSITIVE_INFINITY,
     });
-  }, [status, addToast]);
+    return () => {
+      if (warningRef.current) dismissToast(warningRef.current);
+      warningRef.current = null;
+    };
+  }, [failure, addToast, dismissToast]);
 
   if (status === "idle") return null;
 

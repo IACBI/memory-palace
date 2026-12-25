@@ -25,6 +25,29 @@ export class CorruptPalaceError extends Error {
 }
 
 /**
+ * Thrown when the browser gives the page no storage at all — site data blocked,
+ * or a sandboxed frame. Returning quietly instead would show "Saved" for work
+ * that is gone on the next reload.
+ */
+export class StorageUnavailableError extends Error {
+  constructor() {
+    super("Browser storage is unavailable");
+    this.name = "StorageUnavailableError";
+  }
+}
+
+/**
+ * Thrown when the stored document is no longer the one this tab last read or
+ * wrote: another tab saved in between, and writing would erase its work.
+ */
+export class StorageConflictError extends Error {
+  constructor() {
+    super("The palace was changed in another tab");
+    this.name = "StorageConflictError";
+  }
+}
+
+/**
  * Recognises a quota failure across browsers.
  *
  * Duck-typed rather than `instanceof`-based: `DOMException` is not reliably an

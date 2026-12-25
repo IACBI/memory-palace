@@ -42,8 +42,9 @@ test` sidesteps it; `scripts/serve-export.mjs` takes a matching `--port` flag.
 
 ### Server shell, client islands
 
-Routes are Server Components: heading, metadata, and a `<Suspense>` boundary
-around a client body (`app/<route>/<Name>Body.tsx`). `AppShell` is a Server
+Routes are Server Components: heading, metadata, and a client body
+(`app/<route>/<Name>Body.tsx`) that shows its own skeleton until the palace is
+read. Only `/room` has a `<Suspense>` boundary, for `useSearchParams()`. `AppShell` is a Server
 Component too. Keep it that way — the whole point is that every route's static
 HTML contains the real interface, not a spinner.
 
@@ -158,8 +159,12 @@ silent: no build warning, no type error.
 - **`lib/overlay-stack.ts`** routes every Escape to the topmost overlay. Adding
   a `window` keydown listener in a component instead reintroduces the bug where
   one Escape closed two dialogs.
-- **`withHistory` in `lib/store.ts`** wraps every mutation. A new action that
-  skips it is a change the user cannot undo.
+- **`withHistory` in `lib/store.ts`** wraps every change to the palace. A new
+  action that skips it is a change the user cannot undo. `updateSettings` is the
+  one deliberate exception: undoing a note must not flip the theme.
+- **`LocalStorageAdapter.save` refuses to write over a document this tab has not
+  seen**, and that check is all that stops two open tabs from erasing each
+  other. Do not write to `STORAGE_KEY` from anywhere else.
 - **`public/sw.js`** is hand-written and commented at length. Read those
   comments before touching it; the failure mode is users pinned to a stale
   build with no way to tell.

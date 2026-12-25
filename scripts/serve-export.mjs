@@ -2,19 +2,18 @@
  * Zero-dependency static server for the `GITHUB_PAGES=true` export in `out/`.
  *
  * The Pages build sets `basePath: "/memory-palace"` and `trailingSlash: true`,
- * so this mirrors what GitHub Pages does: strip the base path, resolve
- * directories to `index.html`, and fall back to `404.html`. Running the E2E
- * suite against this catches export-only breakage that `next start` hides.
+ * so this mirrors what GitHub Pages does: nothing outside the base path,
+ * a redirect to the trailing slash, directories resolved to `index.html`, and
+ * `404.html` for the rest. It has to be as strict as Pages is, or the E2E suite
+ * passes on URLs that are broken once deployed.
  */
 import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename, extname, join, normalize, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("../out/", import.meta.url).pathname.replace(
-  /^\/([A-Za-z]:)/,
-  "$1",
-);
+const ROOT = fileURLToPath(new URL("../out/", import.meta.url));
 const BASE_PATH = "/memory-palace";
 
 /**
@@ -56,11 +55,20 @@ const EXTENSIONLESS_MIME = {
   "twitter-image": "image/png",
 };
 
-/** Resolves a URL path to a file inside `out/`, or null if it escapes the root. */
+/**
+ * Resolves a URL path to a file inside `out/`, `{ redirect }` for a directory
+ * asked for without its slash, or null for anything Pages would not serve.
+ */
 async function resolveFile(urlPath) {
-  let rel = decodeURIComponent(urlPath.split("?")[0]);
-  if (rel.startsWith(BASE_PATH)) rel = rel.slice(BASE_PATH.length);
-  if (rel === "" || rel === "/") rel = "/index.html";
+  const [path, query] = urlPath.split("?");
+  let rel;
+  try {
+    rel = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  if (rel !== BASE_PATH && !rel.startsWith(`${BASE_PATH}/`)) return null;
+  rel = rel.slice(BASE_PATH.length);
 
   // Reject traversal before touching the filesystem.
   const safe = normalize(rel).replace(/^([/\\])+/, "");
@@ -69,9 +77,23 @@ async function resolveFile(urlPath) {
   let candidate = join(ROOT, safe);
   try {
     const info = await stat(candidate);
-    if (info.isDirectory()) candidate = join(candidate, "index.html");
+    if (info.isDirectory()) {
+      if (!path.endsWith("/")) {
+        return { redirect: `${path}/${query ? `?${query}` : ""}` };
+      }
+      candidate = join(candidate, "index.html");
+    }
   } catch {
     if (!extname(candidate)) candidate = `${candidate}.html`;
+    // A Windows build only. Next names a route's payload
+    // `__next.room.__PAGE__.txt`, but there it writes `__next.room\__PAGE__.txt`.
+    // The published export is built on Linux, where the names agree.
+    if (process.platform === "win32") {
+      candidate = candidate.replace(
+        /(__next\.[^\\/]+)\.(__PAGE__\.txt)$/,
+        `$1${sep}$2`,
+      );
+    }
   }
 
   try {
@@ -84,7 +106,13 @@ async function resolveFile(urlPath) {
 }
 
 const server = createServer(async (req, res) => {
-  const file = (await resolveFile(req.url ?? "/")) ?? join(ROOT, "404.html");
+  const resolved = await resolveFile(req.url ?? "/");
+  if (resolved?.redirect) {
+    res.writeHead(301, { location: resolved.redirect });
+    res.end();
+    return;
+  }
+  const file = resolved ?? join(ROOT, "404.html");
   let status = 200;
   try {
     await stat(file);

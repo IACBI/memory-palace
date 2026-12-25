@@ -5,6 +5,7 @@ import { useRoomMap } from "@/lib/hooks/use-room-map";
 import { Plus, Search } from "lucide-react";
 import type { KnowledgeObject, Room } from "@/lib/types";
 import { paletteColor } from "@/lib/palette";
+import { foldText } from "@/lib/fold";
 
 /** Searchable list of objects to connect the current object to. */
 export function RelationshipPicker({
@@ -22,7 +23,7 @@ export function RelationshipPicker({
   const roomById = useRoomMap(rooms);
   const results = candidates
     .filter((object) =>
-      query ? object.title.toLowerCase().includes(query.toLowerCase()) : true,
+      query ? foldText(object.title).includes(foldText(query)) : true,
     )
     .slice(0, 8);
 

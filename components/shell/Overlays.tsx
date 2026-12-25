@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
+import { Component, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { usePalaceStore } from "@/lib/store";
 import { useShortcutsStore } from "@/lib/shortcuts-store";
 import { isEditingText, isHelpKey } from "@/lib/shortcuts";
 import { Toaster } from "@/components/ui/Toaster";
+import { toast } from "@/lib/toast-store";
+import { warmOfflineCache } from "@/lib/offline";
+import {
+  loadAllChunks,
+  loadCommandPalette,
+  loadObjectEditor,
+  loadShortcutsDialog,
+} from "@/components/shell/lazy-chunks";
 import { FirstRun } from "@/components/onboarding/FirstRun";
 import { UndoShortcuts } from "@/components/providers/UndoShortcuts";
 import { ServiceWorkerManager } from "@/components/providers/ServiceWorkerManager";
@@ -23,24 +31,44 @@ import { ServiceWorkerManager } from "@/components/providers/ServiceWorkerManage
  * always loaded, so Ctrl+K and `?` still work on the very first press — they
  * flip a store flag, and the chunk arrives behind it.
  */
-const CommandPalette = dynamic(
-  () =>
-    import("@/components/command/CommandPalette").then((m) => m.CommandPalette),
-  { ssr: false },
-);
+const CommandPalette = dynamic(loadCommandPalette, { ssr: false });
+const ObjectEditor = dynamic(loadObjectEditor, { ssr: false });
+const ShortcutsDialog = dynamic(loadShortcutsDialog, { ssr: false });
 
-const ObjectEditor = dynamic(
-  () => import("@/components/editor/ObjectEditor").then((m) => m.ObjectEditor),
-  { ssr: false },
-);
+/**
+ * Contains an overlay whose chunk will not load — offline before the shell was
+ * cached, or a deploy that replaced the file.
+ *
+ * These render in the root layout, above `app/error.tsx`, so without this a
+ * dropped connection took down the whole app and landed on the last-resort
+ * screen. A reload is the only way back: `React.lazy` keeps a rejection.
+ */
+class OverlayBoundary extends Component<
+  { onFail: () => void; children: React.ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
 
-const ShortcutsDialog = dynamic(
-  () =>
-    import("@/components/shortcuts/ShortcutsDialog").then(
-      (m) => m.ShortcutsDialog,
-    ),
-  { ssr: false },
-);
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error(error);
+    this.props.onFail();
+    toast({
+      message:
+        "That part of the app couldn't be loaded. Your palace is safe — check the connection and reload.",
+      variant: "error",
+      duration: Number.POSITIVE_INFINITY,
+      action: { label: "Reload", onClick: () => window.location.reload() },
+    });
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 /**
  * Global behaviour and overlays, mounted once by `AppShell`.
@@ -65,16 +93,11 @@ export function Overlays() {
    * anything the module is already in the cache and the overlay opens
    * synchronously.
    *
-   * `import()` is memoised by the module registry, so this is the same promise
-   * `next/dynamic` awaits — warming it here makes the later render instant
-   * rather than duplicating any work.
+   * The graph is warmed too, although it is a route: its code is named by no
+   * document, so without this it was the one screen missing offline.
    */
   useEffect(() => {
-    const warm = () => {
-      void import("@/components/command/CommandPalette");
-      void import("@/components/editor/ObjectEditor");
-      void import("@/components/shortcuts/ShortcutsDialog");
-    };
+    const warm = () => void loadAllChunks().then(warmOfflineCache);
 
     if (typeof window.requestIdleCallback === "function") {
       const handle = window.requestIdleCallback(warm, { timeout: 2000 });
@@ -114,9 +137,23 @@ export function Overlays() {
       {/* Not split: this is the first thing a new visitor sees, so it has no
           interaction to hide a fetch behind. */}
       <FirstRun />
-      {shortcutsOpen ? <ShortcutsDialog /> : null}
-      {activeObjectId ? <ObjectEditor /> : null}
-      {paletteOpen ? <CommandPalette /> : null}
+      {shortcutsOpen ? (
+        <OverlayBoundary
+          onFail={() => useShortcutsStore.getState().setShortcutsOpen(false)}
+        >
+          <ShortcutsDialog />
+        </OverlayBoundary>
+      ) : null}
+      {activeObjectId ? (
+        <OverlayBoundary onFail={() => usePalaceStore.getState().closeObject()}>
+          <ObjectEditor />
+        </OverlayBoundary>
+      ) : null}
+      {paletteOpen ? (
+        <OverlayBoundary onFail={() => setPaletteOpen(false)}>
+          <CommandPalette />
+        </OverlayBoundary>
+      ) : null}
       <Toaster />
     </>
   );

@@ -49,15 +49,19 @@ test("adding a word narrows the results rather than widening them", async ({
   await openPalace(page, "./library/");
   const search = page.getByLabel("Search objects");
 
+  const all = await libraryCount(page);
   await search.fill("ferment");
+  // Polled: the list filters on a deferred copy of the query, so the count
+  // right after typing may still belong to the previous one.
+  await expect.poll(() => libraryCount(page)).toBeLessThan(all);
   const broad = await libraryCount(page);
 
   await search.fill("ferment batch");
+  await expect.poll(() => libraryCount(page)).toBeLessThan(broad);
   const narrow = await libraryCount(page);
 
   expect(broad).toBeGreaterThan(1);
   expect(narrow).toBeGreaterThan(0);
-  expect(narrow).toBeLessThan(broad);
 });
 
 test("a typo still surfaces the object, as a low-ranked fuzzy hit", async ({

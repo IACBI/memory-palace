@@ -14,7 +14,8 @@ function focusableWithin(panel: HTMLElement): HTMLElement[] {
 
 /**
  * Traps Tab within a panel while `active`, moves focus into it on open, and
- * restores focus to whatever was focused before on close.
+ * restores focus to whatever was focused before on close — or, if that is gone,
+ * to the page's main landmark.
  *
  * The listener is attached to the DOM node rather than through JSX so that a
  * container with a non-interactive role (`dialog`) does not need a keyboard
@@ -59,7 +60,18 @@ export function useFocusTrap<T extends HTMLElement>(
     panel.addEventListener("keydown", onKeyDown);
     return () => {
       panel.removeEventListener("keydown", onKeyDown);
-      previouslyFocused?.focus?.();
+      // `preventScroll`: the list behind may have been re-sorted by what the
+      // panel did, and following the opener to its new row loses the reader's
+      // place. What was just deleted cannot take focus back at all, and then
+      // `main` catches it, unless something else has already claimed focus.
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      } else if (
+        !document.activeElement ||
+        document.activeElement === document.body
+      ) {
+        document.getElementById("main")?.focus({ preventScroll: true });
+      }
     };
   }, [active, initialFocus]);
 

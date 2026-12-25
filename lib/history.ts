@@ -13,6 +13,12 @@ export interface HistoryEntry {
   label: string;
   /** Groups repeated edits of the same thing; `null` never coalesces. */
   coalesceKey: string | null;
+  /**
+   * `false` when the change left the preferences alone, so that undoing it
+   * leaves them alone too. An import or a reset replaces them, and its undo has
+   * to bring the old ones back.
+   */
+  restoresSettings?: boolean;
   at: number;
 }
 
@@ -29,7 +35,7 @@ export const EMPTY_HISTORY: History = { past: [], future: [] };
  * Snapshots rather than inverse operations: the palace is one plain
  * serialisable document, and every mutation already replaces whole arrays, so
  * the untouched ones are shared by reference. Fifty snapshots of a normal
- * palace cost kilobytes, not megabytes — {@link lib/history.test.ts} asserts
+ * palace cost kilobytes, not megabytes — `test/lib/history.test.ts` asserts
  * that sharing rather than assuming it.
  *
  * Coalescing matters as much as the cap: typing a title fires a commit per
@@ -61,6 +67,20 @@ export function pushHistory(
   };
 }
 
+/**
+ * Snapshots carry the whole document, but a preference changed *after* the
+ * recorded step is not part of it: undoing a note must not also flip the theme.
+ */
+function applicable(entry: HistoryEntry, current: PalaceData): PalaceData {
+  if (
+    entry.restoresSettings !== false ||
+    entry.snapshot.settings === current.settings
+  ) {
+    return entry.snapshot;
+  }
+  return { ...entry.snapshot, settings: current.settings };
+}
+
 /** Moves one step back, returning the snapshot to apply. */
 export function undo(
   history: History,
@@ -77,7 +97,7 @@ export function undo(
         HISTORY_LIMIT,
       ),
     },
-    apply: entry.snapshot,
+    apply: applicable(entry, current),
     label: entry.label,
   };
 }
@@ -98,7 +118,7 @@ export function redo(
       ),
       future: rest,
     },
-    apply: entry.snapshot,
+    apply: applicable(entry, current),
     label: entry.label,
   };
 }

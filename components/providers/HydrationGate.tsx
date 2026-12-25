@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { DatabaseBackup, TriangleAlert } from "lucide-react";
+import { DatabaseBackup, Download, TriangleAlert } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
+import { downloadStored } from "@/lib/storage/download";
+import { STORAGE_KEY } from "@/lib/storage/local-storage";
 import { Button } from "@/components/ui/Button";
 
 /**
@@ -15,8 +17,10 @@ import { Button } from "@/components/ui/Button";
 export function HydrationGate({ children }: { children: React.ReactNode }) {
   const hydrationState = usePalaceStore((state) => state.hydrationState);
   const hydrationError = usePalaceStore((state) => state.hydrationError);
-  const completeFirstRun = usePalaceStore((state) => state.completeFirstRun);
+  const startOver = usePalaceStore((state) => state.startOver);
   const [copied, setCopied] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const [needsDownload, setNeedsDownload] = useState(false);
 
   if (hydrationState !== "error") return <>{children}</>;
 
@@ -37,12 +41,34 @@ export function HydrationGate({ children }: { children: React.ReactNode }) {
       </h1>
       <p className="mt-3 text-sm text-muted">
         The saved data in this browser could not be read. Nothing has been
-        deleted — starting fresh leaves the old entry untouched until you save
-        over it.
+        deleted. Download it to keep it safe; starting fresh also sets a copy
+        aside, which stays available under Settings.
       </p>
+      {needsDownload ? (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          There is no room in this browser to keep a copy. Download the saved
+          data first, then start fresh.
+        </p>
+      ) : null}
 
       <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-        <Button variant="primary" onClick={() => completeFirstRun("empty")}>
+        <Button
+          variant="primary"
+          onClick={() => {
+            if (downloadStored(STORAGE_KEY)) setDownloaded(true);
+          }}
+        >
+          <Download size={16} strokeWidth={1.75} aria-hidden />
+          Download saved data
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            void startOver(downloaded).then((started) =>
+              setNeedsDownload(!started),
+            );
+          }}
+        >
           <DatabaseBackup size={16} strokeWidth={1.75} aria-hidden />
           Start fresh
         </Button>

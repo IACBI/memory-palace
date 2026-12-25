@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Tag } from "@/components/ui/Tag";
+import { foldText, toStoredLowerCase } from "@/lib/fold";
+import { isComposingText } from "@/lib/shortcuts";
 
 /** Tag editor: type + Enter to add, Backspace removes last, suggests existing. */
 export function TagInput({
@@ -17,9 +19,10 @@ export function TagInput({
   labelledBy?: string;
 }) {
   const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const add = (raw: string) => {
-    const tag = raw.trim().toLowerCase();
+    const tag = toStoredLowerCase(raw.trim());
     if (!tag || value.includes(tag)) {
       setDraft("");
       return;
@@ -28,11 +31,15 @@ export function TagInput({
     setDraft("");
   };
 
-  const remove = (tag: string) => onChange(value.filter((t) => t !== tag));
+  const remove = (tag: string) => {
+    onChange(value.filter((t) => t !== tag));
+    // The button that was pressed is about to disappear, and focus with it.
+    inputRef.current?.focus();
+  };
 
   const matches = suggestions
     .filter((s) => !value.includes(s))
-    .filter((s) => (draft ? s.includes(draft.toLowerCase()) : false))
+    .filter((s) => (draft ? foldText(s).includes(foldText(draft)) : false))
     .slice(0, 6);
 
   return (
@@ -44,16 +51,19 @@ export function TagInput({
           </Tag>
         ))}
         <input
+          ref={inputRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            // Enter also confirms an IME candidate; that one is not ours.
+            if (e.key === "Enter" && !isComposingText(e.nativeEvent)) {
               e.preventDefault();
               add(draft);
             } else if (e.key === "Backspace" && !draft && value.length > 0) {
               remove(value[value.length - 1]);
             }
           }}
+          onBlur={() => add(draft)}
           placeholder={value.length === 0 ? "Add tags…" : ""}
           className="min-w-24 flex-1 bg-transparent px-1 py-1.5 text-sm text-text placeholder:text-muted focus:outline-none"
           aria-label="Add a tag"
@@ -65,6 +75,9 @@ export function TagInput({
             <button
               key={s}
               type="button"
+              // Keeps focus in the field, whose blur would otherwise add the
+              // half-typed word before the click adds the suggestion.
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => add(s)}
               className="h-8 rounded-full border border-border-hair bg-surface-2 px-3 text-2xs text-muted transition-quiet hover:border-border-strong hover:text-text"
             >
