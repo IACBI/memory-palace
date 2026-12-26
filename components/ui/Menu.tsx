@@ -153,9 +153,17 @@ export function Menu({
               aria-label={label}
               tabIndex={-1}
               // Tab leaves the menu from its trigger. From here it would leave from
-              // the end of the document, which is where a portal puts it.
+              // the end of the document, which is where a portal puts it. Any
+              // other character is a shortcut of the page's: what it opens has
+              // to find the trigger focused, to come back to.
               onKeyDown={(event) => {
-                if (event.key === "Tab") close();
+                const { key } = event;
+                if (key === "Tab" || (key.length === 1 && key !== " ")) close();
+              }}
+              onBlur={(event) => {
+                const to = event.relatedTarget;
+                if (!to || event.currentTarget.contains(to)) return;
+                if (!rootRef.current?.contains(to)) setPlace(null);
               }}
               className="motion-menu-in fixed z-[var(--z-toast)] w-40 overflow-hidden rounded-md border border-border-strong bg-surface shadow-overlay"
               style={place}
