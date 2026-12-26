@@ -143,8 +143,12 @@ once and reloads every tab that does not say it checks (`lib/outdated-tabs.ts`,
 `public/sw.js`).
 
 A reload makes the old code save one last time. So that this cannot erase
-anything, the new tab waits for the reloads before it reads the palace, for ten
-seconds at most, and only while an older worker is installed.
+anything, a new tab waits before it reads the palace if an older worker is
+installed or old tabs are being reloaded. It gives up after ten seconds if the
+takeover has not begun, and after thirty in total if the reloads do not finish.
+
+While the reloads run, the worker keeps an empty cache as a sign to new tabs. Its
+name has to be the same in both files.
 
 The reload has a price, paid once: whatever an old tab held only in memory is
 gone. That is a half-filled dialog, its undo history, a change it could not save
@@ -152,7 +156,7 @@ because storage was full, and a version it was still offering back.
 
 An old tab can still overwrite newer work if:
 
-- the takeover needs more than those ten seconds;
+- the takeover or the reloads outlast that wait;
 - the browser has no service worker, or refuses to reload the tab;
 - the site is rolled back to an old build;
 - both tabs write within the same few milliseconds.

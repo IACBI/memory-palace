@@ -102,6 +102,7 @@ test.describe("the outline of each page", () => {
         "3 Keyboard shortcuts",
         "4 Anywhere",
         "4 Full-screen canvases",
+        "4 Arranging the floor plan",
         "4 Room canvas",
         "4 Knowledge graph",
         "4 Command palette",
