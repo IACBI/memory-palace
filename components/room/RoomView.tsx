@@ -118,14 +118,21 @@ function RoomCanvas({ roomId }: { roomId: string }) {
     arrivalRef.current = arrival;
   });
   const arrived = room !== undefined;
+  const arrivalTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (!arrived) return;
-    const timer = setTimeout(
-      () => setAnnouncement((current) => current || arrivalRef.current),
+    arrivalTimer.current = setTimeout(
+      () => setAnnouncement(arrivalRef.current),
       150,
     );
-    return () => clearTimeout(timer);
+    return () => clearTimeout(arrivalTimer.current);
   }, [arrived]);
+
+  /** Whatever the reader does next is newer than having arrived. */
+  const announce = useCallback((message: string) => {
+    clearTimeout(arrivalTimer.current);
+    setAnnouncement(message);
+  }, []);
 
   const objectsById = useMemo(
     () => new Map(objects.map((object) => [object.id, object])),
@@ -152,8 +159,8 @@ function RoomCanvas({ roomId }: { roomId: string }) {
   /** A cancelled link, as opposed to a finished one, has to say so. */
   const abandonLink = useCallback(() => {
     cancelLink();
-    setAnnouncement("Connection cancelled.");
-  }, [cancelLink]);
+    announce("Connection cancelled.");
+  }, [cancelLink, announce]);
 
   const startLink = useCallback(
     (id: string, pointer?: { x: number; y: number }) => {
@@ -166,11 +173,11 @@ function RoomCanvas({ roomId }: { roomId: string }) {
           : null,
       );
       const title = objectsById.get(id)?.title ?? "this object";
-      setAnnouncement(
+      announce(
         `Connecting from ${title}. Focus another object and press Enter, or press Escape to cancel.`,
       );
     },
-    [objectsById, canvas],
+    [objectsById, canvas, announce],
   );
 
   const completeLink = useCallback(
@@ -185,7 +192,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
       const created = addConnection(sourceId, targetId);
 
       // The toast says how it went, out loud as well as on screen.
-      setAnnouncement("");
+      announce("");
       if (created) {
         addToast({
           message: `Connected “${source.title}” to “${target.title}”`,
@@ -195,7 +202,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
         addToast({ message: "Those two are already connected." });
       }
     },
-    [linkSourceId, objectsById, addConnection, addToast, cancelLink],
+    [linkSourceId, objectsById, addConnection, addToast, cancelLink, announce],
   );
 
   // Escape cancels the link in progress, ahead of anything below it.
@@ -537,7 +544,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
                 onStartLink={startLink}
                 onLinkTo={completeLink}
                 onCancelLink={abandonLink}
-                onAnnounce={setAnnouncement}
+                onAnnounce={announce}
               />
             ))}
 

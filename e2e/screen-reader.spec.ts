@@ -472,6 +472,27 @@ test.describe("what is said aloud", () => {
     );
   });
 
+  test("arriving is not announced after the reader has moved on", async ({
+    page,
+  }) => {
+    // Short timers run late, as they do on a machine with too much to do.
+    await page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = ((run: () => void, ms = 0) =>
+        real(run, ms > 0 && ms < 500 ? ms * 10 : ms)) as typeof setTimeout;
+    });
+    await openPalace(page, "./palace/");
+    await openFirstRoom(page);
+    const cards = objectCards(page);
+    await cards.nth(1).focus();
+    await page.keyboard.press("l");
+    await cards.nth(3).focus();
+    await page.keyboard.press("Enter");
+    await expect(spoken(page)).toHaveText("");
+    await page.waitForTimeout(2000);
+    await expect(spoken(page)).toHaveText("");
+  });
+
   test("drawing a connection is talked through from start to finish", async ({
     page,
   }) => {
