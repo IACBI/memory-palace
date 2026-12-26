@@ -29,7 +29,7 @@ export function RelationshipPicker({
 
   return (
     <div className="rounded-md border border-border-hair bg-surface-2/50 p-3">
-      <div className="flex h-11 items-center gap-2 rounded-md border border-border-hair bg-surface px-3">
+      <div className="flex h-11 items-center gap-2 rounded-md border border-border-hair bg-surface px-3 focus-within:border-accent-dim">
         <Search
           size={14}
           strokeWidth={1.75}

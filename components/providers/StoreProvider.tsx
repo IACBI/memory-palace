@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { outdatedTabsReloaded } from "@/lib/outdated-tabs";
 import { followOtherTabs, usePalaceStore } from "@/lib/store";
 import { backupKeys } from "@/lib/storage/local-storage";
 import { downloadStored } from "@/lib/storage/download";
@@ -27,8 +28,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const repairs = usePalaceStore((state) => state.repairs);
 
   useEffect(() => {
-    void hydrate();
-    return followOtherTabs();
+    let unmounted = false;
+    let stopFollowing = () => {};
+    void outdatedTabsReloaded().then(() => {
+      if (unmounted) return;
+      void hydrate();
+      stopFollowing = followOtherTabs();
+    });
+    return () => {
+      unmounted = true;
+      stopFollowing();
+    };
   }, [hydrate]);
 
   useEffect(() => {

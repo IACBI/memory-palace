@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/Skeleton";
+import { cn } from "@/lib/cn";
 import { GRID_COLS, GRID_ROWS } from "@/lib/layout";
 
 /**
@@ -25,7 +26,8 @@ function Region({
 /**
  * The three canvas routes fill their `CanvasStage`, so their placeholders have
  * to as well — a skeleton that reserves a different amount of space than the
- * thing it stands in for is the jump it exists to prevent.
+ * thing it stands in for is the jump it exists to prevent. The palace's fills
+ * what its header leaves instead, whose height only the browser knows.
  */
 const STAGE = "absolute inset-0";
 
@@ -69,8 +71,8 @@ export function PalaceSkeleton() {
   ];
 
   return (
-    <Region className={STAGE}>
-      <div className="h-full overflow-x-auto p-4 pt-20 sm:p-6 sm:pt-24">
+    <Region className="min-h-0 flex-1">
+      <div className="h-full overflow-x-auto px-4 pb-4 sm:px-6 sm:pb-6">
         <div
           className="palace-floor relative grid h-full min-h-105 w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3"
           style={{
@@ -187,20 +189,20 @@ export function SettingsSkeleton() {
 
 export function RoomSkeleton() {
   return (
-    <Region className={STAGE}>
-      <div className="absolute inset-x-0 top-0 px-4 py-4 sm:px-6 sm:py-6">
-        <Skeleton className="h-4 w-20" />
-        <div className="mt-4 flex items-start gap-4">
-          <Skeleton className="h-11 w-11 rounded-lg" />
+    <Region className={cn(STAGE, "flex flex-col")}>
+      <div className="flex shrink-0 flex-col gap-3 px-4 py-4 sm:px-6 sm:py-5 compact:gap-1 compact:pt-2 compact:pb-3 short:flex-row short:items-center short:py-1.5">
+        <div className="flex h-9 items-center compact:h-11">
+          <Skeleton className="h-4 w-20 short:w-11" />
+        </div>
+        <div className="flex items-center gap-3.5">
+          <Skeleton className="h-11 w-11 shrink-0 rounded-lg short:h-9 short:w-9" />
           <div className="flex-1">
             <Skeleton className="h-8 w-64 max-w-full" />
-            <Skeleton className="mt-2 h-4 w-96 max-w-full" />
+            <Skeleton className="mt-2 h-4 w-96 max-w-full short:hidden" />
           </div>
         </div>
       </div>
-      <div className="h-full p-3 pt-32 sm:p-6 sm:pt-30">
-        <Skeleton className="h-full w-full rounded-none" />
-      </div>
+      <Skeleton className="w-full flex-1 rounded-none" />
     </Region>
   );
 }

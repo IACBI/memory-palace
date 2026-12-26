@@ -5,7 +5,12 @@ import { Pin, ExternalLink } from "lucide-react";
 import type { KnowledgeObject, PaletteKey } from "@/lib/types";
 import { OBJECT_TYPE_META } from "@/lib/object-meta";
 import { paletteColor, paletteTint } from "@/lib/palette";
-import { movedBy, type Point } from "@/lib/canvas-links";
+import {
+  drawnPosition,
+  movedBy,
+  type CanvasSize,
+  type Point,
+} from "@/lib/canvas-links";
 import { hasCommandModifier } from "@/lib/shortcuts";
 import { usePalaceStore } from "@/lib/store";
 import { cn } from "@/lib/cn";
@@ -25,6 +30,7 @@ export function ObjectCard({
   onStartLink,
   onLinkTo,
   onCancelLink,
+  onAnnounce,
 }: {
   object: KnowledgeObject;
   /** The owning room's palette, used to tint the card. */
@@ -44,6 +50,8 @@ export function ObjectCard({
   /** Finish a link at this card. */
   onLinkTo: (id: string) => void;
   onCancelLink: () => void;
+  /** Says something to a screen reader through the canvas's live region. */
+  onAnnounce: (message: string) => void;
 }) {
   const moveObject = usePalaceStore((s) => s.moveObject);
   const accent = paletteColor(palette);
@@ -53,11 +61,13 @@ export function ObjectCard({
    *
    * `left`/`top` are layout properties: writing them on every pointer move
    * forced a layout and repaint each frame. The card stays anchored at its
-   * committed position and rides a `transform` instead, which the compositor
-   * can handle on its own.
+   * committed position and rides a `translate` instead, which the compositor
+   * can handle on its own. `.room-card` in `app/globals.css` puts the two
+   * together.
    */
   const [dragOffset, setDragOffset] = useState<Point | null>(null);
-  const startRef = useRef<Point | null>(null);
+  const startRef = useRef<(Point & { from: Point }) | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const movedRef = useRef(false);
 
   const dragging = dragOffset !== null;
@@ -68,9 +78,33 @@ export function ObjectCard({
   const visibleTags = object.tags.slice(0, 2);
   const overflow = object.tags.length - visibleTags.length;
 
+  /**
+   * Where the card is drawn, which is what a move has to start from.
+   *
+   * On a small canvas `.room-card` holds a card off the edge its position is
+   * near. Moving from the position instead would drop the card somewhere other
+   * than under the pointer, and spend the first arrow presses on nothing.
+   */
+  const drawnAt = (): Point => {
+    const card = cardRef.current?.getBoundingClientRect();
+    const box = canvas?.getBoundingClientRect();
+    return card && box ? drawnPosition(pos, card, box) : pos;
+  };
+
+  const moveFrom = (from: Point, delta: Point, size: CanvasSize): Point => {
+    const to = movedBy(
+      // Only along the way it was moved: the other axis was not touched.
+      { x: delta.x ? from.x : pos.x, y: delta.y ? from.y : pos.y },
+      delta,
+      size,
+    );
+    moveObject(object.id, to);
+    return to;
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    startRef.current = { x: e.clientX, y: e.clientY };
+    startRef.current = { x: e.clientX, y: e.clientY, from: drawnAt() };
     movedRef.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
@@ -94,10 +128,7 @@ export function ObjectCard({
       // grabbed, and committing the pointer's position as its centre made it
       // jump by up to half its own width on release.
       const delta = { x: e.clientX - start.x, y: e.clientY - start.y };
-      moveObject(
-        object.id,
-        movedBy(pos, delta, canvas.getBoundingClientRect()),
-      );
+      moveFrom(start.from, delta, canvas.getBoundingClientRect());
     }
     setDragOffset(null);
   };
@@ -111,7 +142,10 @@ export function ObjectCard({
 
   const nudge = (dx: number, dy: number) => {
     const percent = { width: 100, height: 100 };
-    moveObject(object.id, movedBy(pos, { x: dx, y: dy }, percent));
+    const to = moveFrom(drawnAt(), { x: dx, y: dy }, percent);
+    onAnnounce(
+      `${object.title}: ${Math.round(to.x)}% across, ${Math.round(to.y)}% down.`,
+    );
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -168,17 +202,21 @@ export function ObjectCard({
 
   return (
     <div
+      ref={cardRef}
       role="button"
       tabIndex={0}
       // Name stays stable so nudging the card does not re-announce the whole
-      // sentence on every arrow press; the live position and the instructions
-      // are described separately.
-      aria-label={`${object.title}, ${meta.label}`}
+      // sentence on every arrow press; the new position goes through the
+      // canvas's live region and the instructions are described separately.
+      aria-label={`${object.title}, ${meta.label}${object.pinned ? ", pinned" : ""}`}
       aria-describedby={instructionsId}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
+      // A press on selected text drags that text instead of the card, and the
+      // pointer's own events stop.
+      onDragStart={(e) => e.preventDefault()}
       onKeyDown={onKeyDown}
       data-object-id={object.id}
       onClick={() => {
@@ -193,23 +231,22 @@ export function ObjectCard({
         else onOpen(object.id);
       }}
       className={cn(
-        "group absolute touch-none rounded-lg border bg-surface p-3 transition-shadow duration-150 select-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
+        "room-card group absolute touch-none rounded-lg border bg-surface p-3 transition-shadow duration-150 select-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
         dragging
-          ? "z-[var(--z-sticky)] cursor-grabbing shadow-overlay"
+          ? "z-[var(--z-sticky)] scale-103 cursor-grabbing shadow-overlay"
           : "z-[var(--z-raised)] cursor-grab shadow-raise hover:shadow-[0_8px_36px_-12px_var(--glow)]",
         isLinkSource && "ring-2 ring-accent",
         linking && !isLinkSource && "cursor-crosshair ring-1 ring-accent-dim",
       )}
       style={
         {
-          left: `${pos.x}%`,
-          top: `${pos.y}%`,
           width: CARD_WIDTH,
-          // The drag offset rides here rather than in left/top: transform is
-          // composited, layout properties are not.
-          transform: dragOffset
-            ? `translate(calc(-50% + ${dragOffset.x}px), calc(-50% + ${dragOffset.y}px)) scale(1.03)`
-            : "translate(-50%, -50%) scale(1)",
+          ["--x" as string]: pos.x,
+          ["--y" as string]: pos.y,
+          ...(dragOffset && {
+            ["--drag-x" as string]: `${dragOffset.x}px`,
+            ["--drag-y" as string]: `${dragOffset.y}px`,
+          }),
           borderColor: paletteTint(palette, "edge"),
           ["--glow" as string]: paletteTint(palette, "glow"),
         } as React.CSSProperties
@@ -269,9 +306,10 @@ export function ObjectCard({
           ) : null}
         </div>
       </div>
-      <h4 className="mt-2 line-clamp-2 font-display text-sm leading-tight font-medium text-text">
+      {/* Not a heading: a button's contents are its name, not structure. */}
+      <p className="mt-2 line-clamp-2 font-display text-sm leading-tight font-medium text-text">
         {object.title}
-      </h4>
+      </p>
       {(visibleTags.length > 0 || overflow > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {visibleTags.map((tag) => (

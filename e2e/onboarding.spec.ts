@@ -64,6 +64,7 @@ test("an empty palace guides the visitor to create a room", async ({
 test("the chrome and headings render before the store is read", async ({
   page,
   baseURL,
+  isMobile,
 }) => {
   // JavaScript disabled: whatever is in the HTML is all the visitor gets.
   // Before the shell became a Server Component this page was a lone spinner.
@@ -77,6 +78,10 @@ test("the chrome and headings render before the store is read", async ({
   await expect(noJs.getByRole("heading", { level: 1 })).toHaveText(
     "The Palace",
   );
-  await expect(noJs.getByRole("navigation")).toBeVisible();
+  await expect(
+    isMobile
+      ? noJs.getByRole("button", { name: "Open navigation" })
+      : noJs.getByRole("navigation"),
+  ).toBeVisible();
   await context.close();
 });

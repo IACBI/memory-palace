@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -30,8 +37,8 @@ import { useDismissable } from "@/lib/hooks/use-dismissable";
 import { useDeleteRoom } from "@/lib/hooks/use-delete-room";
 import type { KnowledgeObject } from "@/lib/types";
 
-/** The floating header's vertical padding at its larger step, in pixels. */
-const CHROME_PADDING = 40;
+/** The header's buttons, which are icons where a row of labels would not fit. */
+const COMPACT_BUTTON = "compact:w-11 compact:px-0";
 
 /**
  * Keyed by room: going from one room to another changes only the query string,
@@ -63,7 +70,6 @@ function RoomCanvas({ roomId }: { roomId: string }) {
     ref: canvasRef,
     node: canvas,
   } = useElementSize<HTMLDivElement>();
-  const { size: chromeSize, ref: chromeRef } = useElementSize<HTMLDivElement>();
   const canvasHelpId = useId();
   const [editOpen, setEditOpen] = useState(false);
   const [deleteRoomOpen, setDeleteRoomOpen] = useState(false);
@@ -85,10 +91,48 @@ function RoomCanvas({ roomId }: { roomId: string }) {
     () => rooms.find((r) => r.id === roomId),
     [rooms, roomId],
   );
+  // Every room is one prerendered page called "Room", in the tab strip, in the
+  // history and in what a screen reader says on arrival.
+  const roomName = room?.name;
+  useEffect(() => {
+    if (roomName) document.title = `${roomName} · Memory Palace`;
+  }, [roomName]);
+
   const objects = useMemo(
     () => (room ? allObjects.filter((o) => o.roomId === room.id) : []),
     [allObjects, room],
   );
+
+  /**
+   * Says where the reader has arrived. Next reads the page's title out as the
+   * route changes, which is before the room is known unless it was already
+   * fetched: that said "Room", or nothing at all.
+   *
+   * After a moment, because text a live region is born with is not announced.
+   */
+  const arrival = room
+    ? `${room.name}, ${objects.length} ${objects.length === 1 ? "object" : "objects"}.`
+    : "";
+  const arrivalRef = useRef(arrival);
+  useEffect(() => {
+    arrivalRef.current = arrival;
+  });
+  const arrived = room !== undefined;
+  const arrivalTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!arrived) return;
+    arrivalTimer.current = setTimeout(
+      () => setAnnouncement(arrivalRef.current),
+      150,
+    );
+    return () => clearTimeout(arrivalTimer.current);
+  }, [arrived]);
+
+  /** Whatever the reader does next is newer than having arrived. */
+  const announce = useCallback((message: string) => {
+    clearTimeout(arrivalTimer.current);
+    setAnnouncement(message);
+  }, []);
 
   const objectsById = useMemo(
     () => new Map(objects.map((object) => [object.id, object])),
@@ -112,6 +156,12 @@ function RoomCanvas({ roomId }: { roomId: string }) {
     setDraggingLink(false);
   }, []);
 
+  /** A cancelled link, as opposed to a finished one, has to say so. */
+  const abandonLink = useCallback(() => {
+    cancelLink();
+    announce("Connection cancelled.");
+  }, [cancelLink, announce]);
+
   const startLink = useCallback(
     (id: string, pointer?: { x: number; y: number }) => {
       setLinkSourceId(id);
@@ -123,11 +173,11 @@ function RoomCanvas({ roomId }: { roomId: string }) {
           : null,
       );
       const title = objectsById.get(id)?.title ?? "this object";
-      setAnnouncement(
+      announce(
         `Connecting from ${title}. Focus another object and press Enter, or press Escape to cancel.`,
       );
     },
-    [objectsById, canvas],
+    [objectsById, canvas, announce],
   );
 
   const completeLink = useCallback(
@@ -141,22 +191,22 @@ function RoomCanvas({ roomId }: { roomId: string }) {
       if (!source || !target) return;
       const created = addConnection(sourceId, targetId);
 
+      // The toast says how it went, out loud as well as on screen.
+      announce("");
       if (created) {
-        setAnnouncement(`Connected ${source.title} to ${target.title}.`);
         addToast({
           message: `Connected “${source.title}” to “${target.title}”`,
           variant: "success",
         });
       } else {
-        setAnnouncement("Those two are already connected.");
         addToast({ message: "Those two are already connected." });
       }
     },
-    [linkSourceId, objectsById, addConnection, addToast, cancelLink],
+    [linkSourceId, objectsById, addConnection, addToast, cancelLink, announce],
   );
 
   // Escape cancels the link in progress, ahead of anything below it.
-  useDismissable(linkSourceId !== null, cancelLink);
+  useDismissable(linkSourceId !== null, abandonLink);
   useDismissable(selectedConnectionId !== null, () =>
     setSelectedConnectionId(null),
   );
@@ -314,15 +364,14 @@ function RoomCanvas({ roomId }: { roomId: string }) {
   };
 
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 flex flex-col">
       {/*
         Arrival. The room's own pigment washes the top of the screen, so
         entering one reads as walking into a differently lit space rather than
         as loading a page with a different title.
 
-        Its own layer now that the header floats: the wash has to reach past
-        the header's box and bleed into the top of the canvas, which it cannot
-        do while it is that box's background.
+        Its own layer: the wash has to reach past the header's box and bleed
+        into the top of the canvas, which it cannot do as that box's background.
       */}
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-56"
@@ -333,68 +382,106 @@ function RoomCanvas({ roomId }: { roomId: string }) {
       />
 
       {/*
-        The room's chrome, floating. It used to be a block above the canvas,
-        which cost the canvas a fifth of the window on a laptop for a title the
-        reader had already read on their way in. Only the controls take
-        pointers; the rest of the strip lets a drag through to the canvas.
+        The room's chrome. It takes what it needs and the canvas gets the rest,
+        so nothing has to know how tall it is and a card can never start under
+        it. What keeps the canvas useful is that this stays small: a name is cut
+        after three lines, or after one where the window is short, and on a
+        phone the buttons are icons beside the way back.
       */}
-      <div
-        ref={chromeRef}
-        className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] px-4 py-4 sm:px-6 sm:py-5"
-      >
-        <Link
-          href="/palace"
-          className="pointer-events-auto inline-flex h-9 items-center gap-2 text-sm text-muted transition-quiet hover:text-text"
-        >
-          <ArrowLeft size={16} strokeWidth={1.75} aria-hidden />
-          Palace
-        </Link>
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-4 short:flex-nowrap">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
-              style={{
-                backgroundColor: paletteTint(room.palette, "chip"),
-                color,
-              }}
-            >
-              <RoomIcon
-                name={room.icon}
-                size={22}
-                strokeWidth={1.75}
-                aria-hidden
-              />
-            </span>
-            <div className="min-w-0">
-              <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-balance wrap-break-word text-text sm:text-3xl short:line-clamp-1 short:text-2xl">
-                {room.name}
-              </h1>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted">
-                <span className="max-w-full truncate sm:max-w-md">
-                  {room.description}
-                </span>
-                <span className="tabular text-2xs tracking-[0.18em] uppercase">
-                  {objects.length} {objects.length === 1 ? "object" : "objects"}
-                </span>
-              </p>
-            </div>
-          </div>
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2 short:shrink-0 short:flex-nowrap">
-            <Button variant="ghost" onClick={() => setEditOpen(true)}>
-              <Pencil size={14} strokeWidth={1.75} aria-hidden />
-              Edit
-            </Button>
-            <Button variant="danger" onClick={() => setDeleteRoomOpen(true)}>
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden />
-              Delete
-            </Button>
-            <Button variant="primary" onClick={handleAddObject}>
-              <Plus size={16} strokeWidth={2} aria-hidden />
-              Add object
-            </Button>
+      <div className="relative z-[var(--z-raised)] flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3 px-4 py-4 sm:px-6 sm:py-5 compact:items-center compact:gap-x-2 compact:gap-y-1 compact:pt-2 compact:pb-3 short:flex-nowrap short:gap-x-3 short:py-1.5">
+        <div className="flex basis-full compact:basis-auto">
+          <Link
+            href="/palace"
+            className="inline-flex h-9 items-center gap-2 text-sm text-muted transition-quiet hover:text-text compact:h-11 short:w-11 short:justify-center"
+          >
+            <ArrowLeft size={16} strokeWidth={1.75} aria-hidden />
+            <span className="short:sr-only">Palace</span>
+          </Link>
+        </div>
+        <div className="flex min-w-0 items-center gap-3.5 compact:order-1 compact:basis-full short:order-none short:flex-1 short:basis-0 short:gap-2.5">
+          <span
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg short:h-9 short:w-9"
+            style={{
+              backgroundColor: paletteTint(room.palette, "chip"),
+              color,
+            }}
+          >
+            <RoomIcon
+              name={room.icon}
+              size={22}
+              strokeWidth={1.75}
+              aria-hidden
+            />
+          </span>
+          <div className="min-w-0">
+            <h1 className="line-clamp-3 font-display text-2xl leading-tight font-bold tracking-tight text-balance wrap-break-word text-text sm:text-3xl short:line-clamp-1 short:text-2xl">
+              {room.name}
+            </h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted compact:flex-nowrap short:sr-only">
+              <span className="max-w-full min-w-0 truncate sm:max-w-md">
+                {room.description}
+              </span>
+              <span className="tabular shrink-0 text-2xs tracking-[0.18em] uppercase">
+                {objects.length} {objects.length === 1 ? "object" : "objects"}
+              </span>
+            </p>
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2 compact:shrink-0 compact:flex-nowrap">
+          <Button
+            variant="ghost"
+            className={COMPACT_BUTTON}
+            onClick={() => setEditOpen(true)}
+          >
+            <Pencil size={16} strokeWidth={1.75} aria-hidden />
+            <span className="compact:sr-only">Edit</span>
+          </Button>
+          <Button
+            variant="danger"
+            className={COMPACT_BUTTON}
+            onClick={() => setDeleteRoomOpen(true)}
+          >
+            <Trash2 size={16} strokeWidth={1.75} aria-hidden />
+            <span className="compact:sr-only">Delete</span>
+          </Button>
+          <Button
+            variant="primary"
+            className={COMPACT_BUTTON}
+            onClick={handleAddObject}
+          >
+            <Plus size={16} strokeWidth={2} aria-hidden />
+            <span className="compact:sr-only">Add object</span>
+          </Button>
+        </div>
       </div>
+
+      {/* Tells a screen reader what changed, without moving focus. */}
+      <span aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
+
+      {linkSource ? (
+        <div className="motion-toast-in absolute inset-x-3 top-5 z-[var(--z-overlay)] mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-full border border-accent-dim bg-surface px-4 py-2 text-sm shadow-overlay">
+          <Spline
+            size={15}
+            strokeWidth={1.75}
+            className="shrink-0 text-accent"
+            aria-hidden
+          />
+          <span className="min-w-0 truncate text-text">
+            Connecting from{" "}
+            <span className="text-accent">{linkSource.title}</span> — choose
+            another object
+          </span>
+          <button
+            type="button"
+            onClick={abandonLink}
+            className="h-8 shrink-0 rounded-md px-2 text-xs text-muted transition-quiet hover:bg-surface-2 hover:text-text"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : null}
 
       {/*
         Spatial canvas.
@@ -402,71 +489,27 @@ function RoomCanvas({ roomId }: { roomId: string }) {
         Edge to edge on three sides: the lit floor is the screen, and an inset
         rectangle of it reads as a picture of a room rather than the room.
 
-        The top padding is what keeps object cards out from under the floating
-        header. Cards are positioned as a percentage of the *measured* canvas
-        box, so insetting the box is the whole fix — no coordinate conversion
-        changes, and `ConnectionLayer`'s viewBox still matches it exactly.
-
-        Measured, because the header's height is not ours to know: on a phone
-        its buttons wrap below the title, and a long name wraps anywhere. The
-        class stands in until the first measurement, which excludes the
-        header's own padding — hence the constant.
-
-        Capped, because on a phone held sideways a long name or a wrapped row
-        is most of the screen. There the canvas keeps its height and its top
-        edge runs under the header instead.
+        Cards are positioned as a percentage of the *measured* canvas box, so
+        the box can be any size without a coordinate conversion, and
+        `ConnectionLayer`'s viewBox still matches it exactly.
       */}
-      <div
-        className="absolute inset-0 overflow-hidden pt-38 sm:pt-34"
-        style={
-          chromeSize.height > 0
-            ? {
-                paddingTop: `min(${chromeSize.height + CHROME_PADDING}px, max(8.5rem, 100svh - var(--shell-header) - 11rem))`,
-              }
-            : undefined
-        }
-      >
-        {/* Announces link progress to a screen reader without moving focus. */}
-        <span aria-live="polite" className="sr-only">
-          {announcement}
-        </span>
-
-        {linkSource ? (
-          <div className="motion-toast-in absolute inset-x-3 top-5 z-[var(--z-overlay)] mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-full border border-accent-dim bg-surface px-4 py-2 text-sm shadow-overlay">
-            <Spline
-              size={15}
-              strokeWidth={1.75}
-              className="shrink-0 text-accent"
-              aria-hidden
-            />
-            <span className="min-w-0 truncate text-text">
-              Connecting from{" "}
-              <span className="text-accent">{linkSource.title}</span> — choose
-              another object
-            </span>
-            <button
-              type="button"
-              onClick={cancelLink}
-              className="h-8 shrink-0 rounded-md px-2 text-xs text-muted transition-quiet hover:bg-surface-2 hover:text-text"
-            >
-              Cancel
-            </button>
-          </div>
-        ) : null}
-
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         {objects.length === 0 ? (
-          <div className="flex h-full items-center justify-center">
-            <EmptyState
-              icon={Package}
-              title="This room is empty"
-              hint="Add your first object and place it anywhere on the canvas."
-              action={
-                <Button variant="primary" onClick={handleAddObject}>
-                  <Plus size={16} strokeWidth={2} aria-hidden />
-                  Add object
-                </Button>
-              }
-            />
+          // Taller than a phone held sideways has room for, so it scrolls.
+          <div className="h-full overflow-y-auto">
+            <div className="flex min-h-full items-center justify-center px-4 py-3">
+              <EmptyState
+                icon={Package}
+                title="This room is empty"
+                hint="Add your first object and place it anywhere on the canvas."
+                action={
+                  <Button variant="primary" onClick={handleAddObject}>
+                    <Plus size={16} strokeWidth={2} aria-hidden />
+                    Add object
+                  </Button>
+                }
+              />
+            </div>
           </div>
         ) : (
           <div
@@ -500,7 +543,8 @@ function RoomCanvas({ roomId }: { roomId: string }) {
                 onRequestDelete={setDeleteObjTarget}
                 onStartLink={startLink}
                 onLinkTo={completeLink}
-                onCancelLink={cancelLink}
+                onCancelLink={abandonLink}
+                onAnnounce={announce}
               />
             ))}
 

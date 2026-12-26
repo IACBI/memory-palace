@@ -1,19 +1,23 @@
 <a id="top"></a>
 
-# 🏛️ Memory Palace
+# Memory Palace
 
 **A spatial home for everything you know.**
 
-[![Deploy demo to GitHub Pages](https://github.com/IACBI/memory-palace/actions/workflows/deploy.yml/badge.svg)](https://github.com/IACBI/memory-palace/actions/workflows/deploy.yml)
-![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
+[![Deploy](https://github.com/IACBI/memory-palace/actions/workflows/deploy.yml/badge.svg)](https://github.com/IACBI/memory-palace/actions/workflows/deploy.yml)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-f0b775)
 
-**[▶ Try the live demo →](https://iacbi.github.io/memory-palace/)**
+**[Open the live demo](https://iacbi.github.io/memory-palace/)**
 
 **Read this in:** [English](#english) · [Türkçe](#turkce)
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/palace-light.png">
+  <img src="docs/images/palace-dark.png" alt="A floor plan of six rooms, each in its own colour, with the objects inside shown as small dots." width="100%">
+</picture>
 
 ---
 
@@ -23,77 +27,98 @@
 
 ### Overview
 
-Most note apps are lists. Memory Palace is a **place**. Ideas live in rooms you
-arrange yourself, objects sit where you put them on a canvas, and the
-relationships between them form a graph you can wander.
+Most note apps give you a list. Memory Palace gives you a place. You furnish
+rooms with notes, links, ideas and files, put each one where you will remember
+it, and draw lines between the ones that belong together.
 
-It is **local-first**: everything is saved in your browser, instantly and
-privately. Nothing is uploaded, and the app works with no connection at all.
-
-Visually, it is a room with one light in it — a cool graphite ground lit warm,
-or the same room with the shutters open. Set in Syne and Instrument Sans.
+There is no account and no server. Your palace is stored in your own browser,
+saved as you type, and opens without a connection.
 
 ### Features
 
-- **Palace** — a floor plan of rooms you lay out yourself.
-- **Room canvas** — place objects anywhere; draw connections between them by
-  dragging, or with the `L` key.
-- **Graph** — a force-directed view of everything and how it connects.
-- **Full screen** — press `F` on the palace, a room or the graph to clear the
-  sidebar and top bar too; `Esc` brings them back.
-- **Library** — every object at once, with search, filters and sorting.
-- **Search** — multi-word, order-independent, with a fuzzy fallback.
-- **Undo** — `Ctrl/⌘ + Z` for every change, including deleting a room.
-- **Offline** — installable, and fully usable with no network.
-- **Two themes** — lamplit Palace, or daylit Parchment.
+| Screen      | What you do there                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Palace**  | See every room on one floor plan. Choose Arrange to move and resize them.                                                              |
+| **Room**    | Place objects anywhere on the canvas and connect them by dragging from one to the next.                                                |
+| **Graph**   | See everything you know and how it connects, across all rooms.                                                                         |
+| **Library** | Browse, filter and sort every object in one list. Search takes words in any order and still finds a title when you leave out a letter. |
+
+- **Undo covers every change to your rooms and objects**, even deleting a whole room.
+- **It works offline**, and can be installed as an app.
+- **It works from the keyboard.** Press `?` to see every shortcut.
+- **It comes in two themes**: a dark one, Palace, and a light one, Parchment.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/room.png" alt="A room with four connected notes laid out on its canvas."></td>
+    <td width="50%"><img src="docs/images/graph.png" alt="A graph of every object, coloured by room, with lines between connected ones."></td>
+  </tr>
+  <tr>
+    <td align="center">Inside a room</td>
+    <td align="center">The graph</td>
+  </tr>
+</table>
 
 ### Requirements
 
-Node.js 22.13 or newer (developed on Node 22).
+To use the app, a current version of Chrome, Edge, Firefox or Safari. To run it
+from source, Node.js 22.13 or later.
 
 ### Installation
 
 ```bash
+git clone https://github.com/IACBI/memory-palace.git
+cd memory-palace
 npm install
-npm run dev      # http://localhost:3000
+npm run dev
 ```
+
+Then open <http://localhost:3000>.
 
 ### Usage
 
-The app opens with a choice: start empty, explore a sample palace, or import a
-backup. Press `?` at any time for the full keyboard reference, and `Ctrl/⌘ + K`
-to search or jump anywhere.
+On your first visit, explore the sample palace or start with an empty one. From
+there:
 
-**Settings → Export JSON** downloads your whole palace as one file. Import
-validates it, repairs what it can, and lists every change before applying it.
+1. On **Palace**, choose **Add room** and give it a name and a colour.
+2. Open the room and choose **Add object**.
+3. To connect two objects, point at one and drag from the dot on its right edge to the other.
+4. Press `Ctrl` + `K` (`⌘` + `K` on a Mac) to find anything again.
+
+Your palace exists only in this browser, and clearing the browser's site data
+deletes it. Use **Export JSON** in Settings to keep a backup, or to move to
+another device.
+
+The [user guide](docs/guide.md) covers backups, working in several tabs and what
+to do when something goes wrong.
 
 ### Configuration
 
-`GITHUB_PAGES=true` switches the build to a static export under the
-`/memory-palace` base path. A plain `npm run build` keeps Next.js's default,
-server-capable output — which is the only one that can send real security
-headers, so the hosted demo has no `frame-ancestors` protection. See
-[`docs/architecture.md`](docs/architecture.md).
+The app needs no environment variables. The build has two targets:
 
 ```bash
-npm run build           # server build
-npm run build:export    # static site in ./out
-npm test                # unit tests
-npm run test:e2e        # both deploy targets, end to end
+npm run build           # server build, started with npm start
+npm run build:export    # static site in ./out, served under /memory-palace
 ```
+
+The live demo is the static site. Only the server build can send security
+headers; [the architecture notes](docs/architecture.md#security) explain what
+that changes.
 
 ### Contributing
 
-Read [`docs/architecture.md`](docs/architecture.md) first — it explains why the
-unusual parts are the way they are. Every pull request has to pass the same
-gates as CI: format, lint, typecheck, unit tests, both builds, the bundle
-budget, and the end-to-end suite.
+Issues and pull requests are welcome. These explain how the project works:
+
+- [Architecture](docs/architecture.md): how the app is put together, and why
+- [Design](docs/design.md): colour, type, motion and the shared components
+- [Testing](docs/testing.md): the checks a pull request has to pass, and how to
+  run them
 
 ### License
 
 [MIT](LICENSE) © 𝓐.𝓒.𝓑
 
-[⬆ Back to top](#top)
+[Back to top](#top)
 
 ---
 
@@ -103,76 +128,92 @@ budget, and the end-to-end suite.
 
 ### Genel Bakış
 
-Çoğu not uygulaması bir listedir. Memory Palace ise bir **mekân**dır. Fikirler
-kendi düzenlediğiniz odalarda yaşar, nesneler tuvalde koyduğunuz yerde durur ve
-aralarındaki ilişkiler dolaşabileceğiniz bir graf oluşturur.
+Not uygulamalarının çoğu size bir liste verir. Memory Palace bir mekân verir.
+Odaları notlarla, bağlantılarla, fikirlerle ve dosyalarla döşer, her nesneyi hatırlayacağınız yere koyar, ilgili olanları çizgilerle birleştirirsiniz.
 
-**Yerel önceliklidir**: her şey anında ve gizlice tarayıcınıza kaydedilir.
-Hiçbir veri yüklenmez ve uygulama bağlantı olmadan da tam çalışır.
-
-Görsel olarak, içinde tek bir ışık olan bir odadır — sıcak ışıkla aydınlanmış
-serin grafit bir zemin ya da aynı odanın kepenkleri açılmış hâli. Syne ve
-Instrument Sans ile dizilmiştir.
+Hesap da sunucu da yok. Hafıza sarayınız kendi tarayıcınızda durur, siz yazdıkça
+kaydedilir ve internet olmadan da açılır.
 
 ### Özellikler
 
-- **Palace** — kendi yerleştirdiğiniz odalardan oluşan bir kat planı.
-- **Oda tuvali** — nesneleri istediğiniz yere koyun; aralarına sürükleyerek ya
-  da `L` tuşuyla bağlantı çizin.
-- **Graph** — her şeyin ve bağlantılarının kuvvet tabanlı görünümü.
-- **Tam ekran** — Palace, bir oda ya da Graph üzerinde `F` tuşuna basmak kenar
-  çubuğunu ve üst çubuğu da gizler; `Esc` onları geri getirir.
-- **Library** — tüm nesneler tek yerde; arama, filtre ve sıralama ile.
-- **Arama** — çok kelimeli, sıradan bağımsız, bulanık eşleşme desteğiyle.
-- **Geri alma** — oda silme dahil her değişiklik için `Ctrl/⌘ + Z`.
-- **Çevrimdışı** — kurulabilir ve ağ olmadan tümüyle kullanılabilir.
-- **İki tema** — lamba ışığındaki Palace ya da gün ışığındaki Parchment.
+| Ekran       | Orada ne yaparsınız                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Palace**  | Bütün odaları tek bir kat planında görürsünüz. Yerlerini ve boyutlarını Arrange düğmesiyle değiştirirsiniz.                     |
+| **Room**    | Nesneleri tuvalde istediğiniz yere koyar, birinden ötekine sürükleyerek bağlarsınız.                                            |
+| **Graph**   | Bütün odalardaki nesneleri ve aralarındaki bağları tek ekranda görürsünüz.                                                      |
+| **Library** | Tüm nesneleri tek listede gezer, süzer ve sıralarsınız. Arama kelime sırasına bakmaz, eksik harfle yazılan başlıkları da bulur. |
+
+- **Odalarda ve nesnelerde yaptığınız her değişiklik geri alınabilir**, bütün bir odayı silmek dahil.
+- **İnternetsiz çalışır** ve uygulama olarak kurulabilir.
+- **Klavyeyle kullanılabilir.** Bütün kısayollar için `?` tuşuna basın.
+- **İki teması var**: koyu Palace ve açık Parchment.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/room.png" alt="Tuvaline birbirine bağlı dört not yerleştirilmiş bir oda."></td>
+    <td width="50%"><img src="docs/images/graph.png" alt="Odasına göre renklenen bütün nesneleri ve aralarındaki bağları gösteren graf."></td>
+  </tr>
+  <tr>
+    <td align="center">Bir odanın içi</td>
+    <td align="center">Graf</td>
+  </tr>
+</table>
 
 ### Gereksinimler
 
-Node.js 22.13 veya üzeri (Node 22 ile geliştirildi).
+Kullanmak için güncel bir Chrome, Edge, Firefox ya da Safari yeterlidir.
+Kaynak koddan çalıştırmak için Node.js 22.13 veya üstü gerekir.
 
 ### Kurulum
 
 ```bash
+git clone https://github.com/IACBI/memory-palace.git
+cd memory-palace
 npm install
-npm run dev      # http://localhost:3000
+npm run dev
 ```
+
+Ardından <http://localhost:3000> adresini açın.
 
 ### Kullanım
 
-Uygulama bir seçimle açılır: boş başlayın, örnek sarayı gezin ya da bir yedek
-içe aktarın. Tüm klavye kısayolları için istediğiniz an `?`, arama ve hızlı
-gezinme için `Ctrl/⌘ + K` tuşlarına basın.
+İlk açılışta örnek sarayı gezebilir ya da boş bir sarayla başlayabilirsiniz (arayüz İngilizcedir). Ardından:
 
-**Settings → Export JSON** tüm sarayınızı tek dosya olarak indirir. İçe aktarma
-dosyayı doğrular, onarabildiğini onarır ve uygulamadan önce her değişikliği
-listeler.
+1. **Palace** ekranında **Add room** düğmesine basın, odaya bir ad ve renk verin.
+2. Odayı açıp **Add object** ile ilk nesnenizi ekleyin.
+3. İki nesneyi bağlamak için birinin üzerine gelin, sağ kenarında beliren noktadan ötekine sürükleyin.
+4. Aradığınızı bulmak için `Ctrl` + `K` (Mac'te `⌘` + `K`) tuşlarına basın.
+
+Sarayınız yalnızca bu tarayıcıda durur; site verilerini temizlerseniz silinir.
+Yedek almak ya da başka bir cihaza geçmek için Settings ekranındaki
+**Export JSON** düğmesini kullanın.
+
+Yedekleme, birden çok sekmeyle çalışma ve sorun giderme için
+[kullanım kılavuzuna](docs/guide.md) (İngilizce) bakabilirsiniz.
 
 ### Yapılandırma
 
-`GITHUB_PAGES=true` derlemeyi `/memory-palace` temel yolu altında statik bir
-dışa aktarmaya çevirir. Düz `npm run build` ise Next.js'in varsayılan, sunucu
-yetenekli çıktısını korur — gerçek güvenlik başlıkları gönderebilen tek seçenek
-budur, yani yayındaki demoda `frame-ancestors` koruması yoktur. Ayrıntılar:
-[`docs/architecture.md`](docs/architecture.md).
+Uygulama hiçbir ortam değişkeni gerektirmez. İki ayrı derleme hedefi vardır:
 
 ```bash
-npm run build           # server build
-npm run build:export    # static site in ./out
-npm test                # unit tests
-npm run test:e2e        # both deploy targets, end to end
+npm run build           # server build, started with npm start
+npm run build:export    # static site in ./out, served under /memory-palace
 ```
+
+Canlı demo statik sitedir. Güvenlik başlıklarını yalnızca sunucu derlemesi gönderebilir. Bunun neyi değiştirdiği [mimari belgesinde](docs/architecture.md#security) anlatılıyor.
 
 ### Katkı
 
-Önce [`docs/architecture.md`](docs/architecture.md) dosyasını okuyun; sıra dışı
-kısımların neden öyle olduğunu açıklar. Her pull request, CI ile aynı kapılardan
-geçmelidir: biçim, lint, tip denetimi, birim testleri, iki derleme, paket
-bütçesi ve uçtan uca test takımı.
+Issue ve pull request'lere açığız. Projenin nasıl işlediğini şu belgeler anlatır
+(İngilizce):
+
+- [Architecture](docs/architecture.md): uygulamanın yapısı ve bu yapının nedenleri
+- [Design](docs/design.md): renk, yazı, hareket ve ortak bileşenler
+- [Testing](docs/testing.md): bir pull request'in geçmesi gereken denetimler ve
+  nasıl çalıştırılacakları
 
 ### Lisans
 
 [MIT](LICENSE) © 𝓐.𝓒.𝓑
 
-[⬆ Başa Dön](#top)
+[Başa dön](#top)

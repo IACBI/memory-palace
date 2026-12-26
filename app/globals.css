@@ -1,7 +1,18 @@
 @import "tailwindcss";
 
-/* A phone held sideways: wide enough for one row, too short for two. */
-@custom-variant short (@media (max-height: 30rem) and (min-width: 35rem));
+/*
+ * The two windows where a room's own chrome has to give way to its canvas.
+ *
+ * `compact` is a phone, either way up. `short` is one held sideways, with height
+ * for a single row and the width to put everything on it. It comes second
+ * because utilities follow this order, and it has to win.
+ */
+@custom-variant compact {
+  @media (max-width: 39.99rem), (max-height: 30rem) {
+    @slot;
+  }
+}
+@custom-variant short (@media (max-height: 30rem) and (min-width: 28rem));
 
 /*
  * Memory Palace — "Eşik" (threshold).
@@ -435,6 +446,19 @@ body {
   color: var(--palace-text);
 }
 
+/*
+ * Safari on an iPhone zooms the whole page in when a field set smaller than
+ * 16px takes focus, and leaves it there. Pixels, not rem: the reader can set
+ * the root to 15.
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+}
+
 /* Focus rings — the light, visible only for keyboard users */
 :focus-visible {
   outline: 2px solid var(--palace-accent);
@@ -631,8 +655,27 @@ body {
   box-shadow: inset 0 0 90px 12px rgba(26, 24, 21, 0.07);
 }
 
-/* Room detail canvas: the same ruling at half the pitch, over a pigment wash. */
+/*
+ * A spot another room already has, while one is dragged over it. Hatched, and
+ * labelled at the call site, so the refusal does not rest on colour.
+ */
+.plan-taken {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--palace-danger) 34%, transparent) 0 2px,
+    transparent 2px 10px
+  );
+}
+
+/*
+ * Room detail canvas: the same ruling at half the pitch, over a pigment wash.
+ *
+ * A size container, so that `.room-card` can keep itself inside it, and a
+ * stacking context, so that no card can be raised above the room's header.
+ */
 .room-canvas-grain {
+  container-type: size;
+  isolation: isolate;
   background-image:
     repeating-linear-gradient(
       to right,
@@ -658,6 +701,34 @@ body {
       rgba(26, 24, 21, 0.045) 0 1px,
       transparent 1px 28px
     );
+}
+
+/*
+ * An object card, centred on its position but never past the canvas's edge.
+ *
+ * A position is a percentage of a canvas that is 1100px wide on a desktop and
+ * 200px tall on a phone held sideways, where a card near the top is half above
+ * it, under the room's name and buttons. `--x` and `--y` are the position, so
+ * `-1cqh * var(--y)` is exactly as far up as the card can go. In CSS because it
+ * needs the card's own height, which changes with its title and tags.
+ *
+ * The horizontal margin is the link handle's overhang.
+ */
+.room-card {
+  --edge-x: 0.875rem;
+  --edge-y: 0.375rem;
+  --shift-x: max(
+    var(--edge-x) - 1cqw * var(--x),
+    min(-50%, 1cqw * (100 - var(--x)) - 100% - var(--edge-x))
+  );
+  --shift-y: max(
+    var(--edge-y) - 1cqh * var(--y),
+    min(-50%, 1cqh * (100 - var(--y)) - 100% - var(--edge-y))
+  );
+  left: calc(1% * var(--x));
+  top: calc(1% * var(--y));
+  translate: calc(var(--shift-x) + var(--drag-x, 0px))
+    calc(var(--shift-y) + var(--drag-y, 0px));
 }
 
 /*

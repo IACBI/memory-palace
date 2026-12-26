@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   GRAPH,
+  expectChrome,
   graphSettled,
   objectCards,
   openFirstRoom,
@@ -215,7 +216,11 @@ test("focus returns to the menu a dialog was opened from", async ({ page }) => {
 
 test("rooms past a full plan get their own space, and keep it", async ({
   page,
+  browserName,
 }) => {
+  // Three dialogs, each blurring the whole floor plan behind it, and Firefox
+  // draws that in software here: this takes it four times as long as the rest.
+  test.slow(browserName === "firefox");
   await openPalace(page, "./palace/");
   // The sample palace has room for two more of these.
   for (const name of ["One", "Two", "Three"]) await addRoom(page, name);
@@ -261,7 +266,7 @@ test("F does not drive the page behind a dialog", async ({ page }) => {
   await page.keyboard.press("f");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.locator("body > div > aside")).toBeVisible();
+  await expectChrome(page, true);
 });
 
 test("Enter in the palette opens what was typed, not what was listed", async ({
@@ -344,8 +349,10 @@ test("editing a row far down the library keeps the reader there", async ({
   await page.getByLabel("Sort by").selectOption("title");
   const row = page.getByRole("button", { name: /Row 150/ });
   await expect(async () => {
-    await page.mouse.move(700, 500);
-    await page.mouse.wheel(0, 4000);
+    await page
+      .getByRole("button", { name: /Row \d+/ })
+      .last()
+      .scrollIntoViewIfNeeded();
     await expect(row).toBeAttached({ timeout: 250 });
   }).toPass();
   await row.click();

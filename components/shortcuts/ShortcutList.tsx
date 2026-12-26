@@ -30,14 +30,19 @@ function ShortcutKeys({ shortcut }: { shortcut: Shortcut }) {
  * Rendered by both the `?` cheatsheet and the Settings page from the same
  * data, so the two cannot drift.
  */
-export function ShortcutList() {
+export function ShortcutList({
+  headingLevel: Heading = "h3",
+}: {
+  /** One below whatever heading the list sits under. */
+  headingLevel?: "h3" | "h4";
+}) {
   return (
     <div className="space-y-6">
       {SHORTCUT_GROUPS.map((group) => (
         <section key={group.scope}>
-          <h3 className="text-xs tracking-widest text-text uppercase">
+          <Heading className="text-xs tracking-widest text-text uppercase">
             {group.title}
-          </h3>
+          </Heading>
           <p className="mt-0.5 text-xs text-muted">{group.hint}</p>
           <ul className="mt-2.5 space-y-2">
             {group.shortcuts.map((shortcut) => (
