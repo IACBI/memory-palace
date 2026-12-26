@@ -8,174 +8,99 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## Memory Palace
 
-A local-first spatial notebook. No server, no account, no network call — every
-byte of a user's palace lives in their browser.
+A local-first spatial notebook. There is no server, no account and no network
+call: a user's whole palace lives in their browser.
 
-[`docs/architecture.md`](docs/architecture.md) is the long version. What follows
-is what most often gets broken by someone who has not read it.
+These are the rules that get broken by someone who has not read the longer
+documents. Read those before a change in their area:
 
-### Two deploy targets, always both
+- [`docs/architecture.md`](docs/architecture.md): builds, rendering, saving,
+  tabs, offline, security, performance
+- [`docs/design.md`](docs/design.md): colour, type, motion, shared components
+- [`docs/testing.md`](docs/testing.md): the gates and how to run them
 
-`npm run build` produces the server-capable build; `GITHUB_PAGES=true` produces
-a static export under the `/memory-palace` base path. They differ in ways that
-are invisible until they are not:
+### Two builds, always both
 
-- `headers()` is a **no-op** under `output: "export"`. The CSP travels in a
-  `<meta http-equiv>` there, which cannot express `frame-ancestors`.
-- Root-relative URLs written by hand will 404 on the subpath. Next prefixes the
-  ones it generates — except `app/icon.tsx`'s link tag, which is why
-  `metadata.icons` is declared explicitly in the root layout.
-- The export uses trailing slashes; the server build does not.
+`npm run build` is the server build. `npm run build:export` is the static site
+under `/memory-palace`, and it is what the live demo runs.
 
-`npm run test:e2e` builds the export **first** and the server build **second**,
-then runs Playwright against both. Running the builds in the other order leaves
-`next start` serving the export, and roughly thirty tests fail with confusing
-base-path URLs. That is a mistake in how you invoked it, not a product bug.
-
-`playwright.config.ts` also reads `PW_SERVER_PORT` / `PW_EXPORT_PORT` (default
-3000 / 4173, unchanged for CI) to move the `server`/`export` projects off
-those ports for a local run. `reuseExistingServer` is on outside CI, so if
-another project's dev server already holds 3000, the whole `server` project
-silently tests a stranger's HTML instead of failing to start — roughly 85
-tests fail and look like product bugs. `PW_SERVER_PORT=3100 npx playwright
-test` sidesteps it; `scripts/serve-export.mjs` takes a matching `--port` flag.
+- `headers()` does nothing in the export. Its CSP travels in a `<meta>` tag.
+- A root-relative URL written by hand returns 404 there. Next adds the base path
+  to the URLs it generates, except the link tag of `app/icon.tsx`, which is why
+  the root layout declares `metadata.icons`.
+- Build the export first and the server second before running Playwright.
+  `npm run test:e2e` does. In the other order about thirty tests fail with odd
+  addresses.
+- `npm run test:browsers` runs Firefox, WebKit and two emulated phones on the
+  export. It is a second job in CI, and a deploy waits for it too.
+- If port 3000 or 4173 is taken, the tests silently run against whatever holds
+  it. Set `PW_SERVER_PORT` and `PW_EXPORT_PORT`.
 
 ### Server shell, client islands
 
-Routes are Server Components: heading, metadata, and a client body
-(`app/<route>/<Name>Body.tsx`) that shows its own skeleton until the palace is
-read. Only `/room` has a `<Suspense>` boundary, for `useSearchParams()`. `AppShell` is a Server
-Component too. Keep it that way — the whole point is that every route's static
-HTML contains the real interface, not a spinner.
+- Routes and `AppShell` are Server Components. Interaction lives in
+  `app/<route>/<Name>Body.tsx`, which shows a skeleton until the palace is read.
+  `/room` uses `components/room/RoomView.tsx` instead, and is the only one with a `<Suspense>` boundary, for `useSearchParams()`.
+- Every route shows a real, visible `h1`. All but `/room` have it in the HTML, with JavaScript off as well.
+- Overlays and the graph load on demand through
+  `components/shell/lazy-chunks.ts`. The listeners for Ctrl/Cmd+K and `?` stay
+  in the always-loaded part of `Overlays.tsx`, or the first key press is lost.
+  Split a new global overlay the same way.
 
-`components/shell/Overlays.tsx`, which `AppShell` mounts once, lazily loads
-`CommandPalette`, `ObjectEditor` and `ShortcutsDialog` with `next/dynamic` —
-they used to ship on every route's first load. The Ctrl/Cmd+K and `?` keydown
-listeners must stay in the always-loaded part of that file, not moved into the
-lazily-loaded components: that is what lets the very first keypress work
-before the relevant chunk has arrived. `app/graph/GraphBody.tsx` does the same
-for `GraphView`, keeping `d3-force` out of the shared chunk. If you add a
-fourth global overlay, split it the same way — do not add it directly to
-`Overlays.tsx`'s render and undo the point of the split.
+### Canvas routes
 
-### Three routes are canvases, not documents
+- `/palace`, `/room` and `/graph` fill the window through `CanvasStage`. The
+  first and last float their titles and controls over the canvas; a room has its
+  header above it, so that cards cannot cover the buttons.
+- `--shell-header` is the only place the height of the top bar is written. Do
+  not type `4rem` or `h-16` for it. Use `svh`, never `vh`.
+- Full screen is `data-immersive` on the document element. Only
+  `lib/immersive.ts` writes it.
 
-`/palace`, `/room` and `/graph` wrap their body in
-`components/shell/CanvasStage.tsx` and fill the shell's content area exactly.
-Their chrome — page title, the graph's room legend, a room's back link and
-actions — **floats over** the canvas; nothing goes above it and pushes it down,
-which is what the redesign was for. Each of those overlays still renders a real,
-visible `h1`: `e2e/smoke.spec.ts` asserts one per route and
-`e2e/onboarding.spec.ts` asserts it with JavaScript off, so moving a title into
-an `sr-only` span or a client component breaks both.
+### Interface
 
-`--shell-header` in `app/globals.css` is the only place the top bar's height is
-written. `AppShell`'s header reads it and every stage subtracts it — do not
-type `4rem` or `h-16` at a call site again.
+- Use the primitives in `components/ui/`. A hand-made dropdown will miss
+  something `Menu` already does.
+- Escape goes through `lib/overlay-stack.ts`. A `window` keydown listener for it
+  makes one press close two things.
+- Hover and focus use `transition-quiet` or `transition-lift`, never a bare
+  Tailwind duration.
+- Join classes with `cn`. Fix an ordering problem at the call site; do not add a
+  merge library.
+- `.threshold` is the one bold element. Colour it with `thresholdVars()` and do
+  not rebuild it with real elements: its light would catch clicks.
+- Cap `--i` on `.arrive-item` where you set it.
 
-Fullscreen (`F`) is `data-immersive` on the document element, written only by
-`lib/immersive.ts`, with two rules in `app/globals.css`; one sets
-`--shell-header: 0rem` and that is the whole resize path. It is deliberately not
-a store flag — `AppShell` and `Sidebar` carry the `data-shell-chrome` attribute
-that CSS hides, which is what lets `AppShell` stay a Server Component. Sizing is
-`svh`, never `vh`.
+### Colour and tokens
 
-### Reach for the shared primitive, don't hand-roll one
+- `lib/palette.ts` returns finished CSS values. Never append to one:
+  `` `${color}22` `` is invalid and renders transparent without an error.
+- Never give a `--color-*` token the name of a `--text-*` step. The colour wins
+  and nothing warns you.
+- `--palace-*` and `--palette-*` tokens are declared in both themes, shadows
+  included. Sizes, radii, layers and timings are declared once.
+- Palette keys (`brass`, `oxblood`, `forest`, `ink`, `plum`, `umber`) and accent
+  keys (`brass`, `copper`, `sage`, `slate`) are saved in every palace. Change the
+  colour behind a key freely; never rename the key.
 
-`components/ui/` has `Card`, `Menu`, `IconButton` and `SectionLabel` alongside
-the older `Button`, `Dialog`, `Input`. `Menu` implements the full ARIA
-menu-button pattern — Escape through `lib/overlay-stack.ts`, `pointerdown`
-dismissal, focus return to the trigger, roving tabindex — and used to be
-hand-built once, inside `RoomChamber`; a new dropdown that reimplements this
-from scratch instead of using `Menu` will be missing at least one of those
-details. Class composition goes through `lib/cn.ts` (six lines, deliberately
-not `clsx` + `tailwind-merge` — see the comment in the file for why); do not
-add a merge library to fix an ordering bug, fix the call-site order instead.
+### Data
 
-Hover and focus feedback goes through the `transition-quiet` /
-`transition-lift` utilities in `app/globals.css`, never a bare
-`transition-colors duration-200`. The point is that the timing of the entire
-interface is one edit, not ninety.
-
-### The threshold is the signature — don't reinvent it
-
-A room rendered as a doorway (`.threshold`) is the one memorable thing in this
-interface. `RoomThreshold` uses it for the dashboard's doorway list and
-`RoomChamber` for the floor plan's positioned volumes; both get their colours
-from `thresholdVars()` in `lib/palette.ts`. Its light and its jamb are
-pseudo-elements at `z-index: -1` inside an `isolation: isolate` context —
-that is what keeps them out of the pointer path and the accessibility tree, so
-a hand-rolled version with real elements will break one or both.
-
-Spend the boldness there and nowhere else. Cards, rows and list items are
-deliberately quiet; a second competing flourish is what turns a designed
-interface back into a templated one.
-
-Staggered arrivals (`.arrive-item`) read `--i` from the call site. **Cap it
-where you set it** — `e2e/helpers.ts` waits for every finite animation to
-finish before it scans, so an uncapped stagger on a long list both looks wrong
-and stalls the axe pass.
-
-### Colour is never a string you can append to
-
-`lib/palette.ts` returns `var()` references and `color-mix()` expressions.
-Appending anything to one — `` `${color}22` `` — produces CSS that is invalid at
-computed-value time and silently renders transparent. This has already cost the
-app its entire visual identity once. A guard test in `test/lib/palette.test.ts`
-fails on any occurrence, anywhere in the tree.
-
-All colour lives in `app/globals.css`, in two themes. `test/lib/contrast.test.ts`
-computes WCAG ratios from those declarations, so a new token that fails contrast
-fails the build.
-
-Colour is not the only tokenised axis. `app/globals.css` also defines a type
-scale, `--radius-*`, a `--z-raised|sticky|drawer|overlay|toast` stacking
-scale, the motion system (`--duration-*`, `--ease-*`, `--motion-distance-*`,
-`--motion-stagger`), and `--hit-min: 44px` — all deliberately spelled without the
-`--palace-`/`--palette-` prefix, because unlike colour they do **not** vary by
-theme and must not be redeclared under `[data-theme="parchment"]`. Separately
-again: room palette keys (`brass | oxblood | forest | ink | plum | umber`) and
-accent keys (`brass | copper | sage | slate`) are storage identifiers
-persisted inside every saved palace, not colours — `validatePalaceData`
-rejects anything outside that fixed set. Re-hue the values behind a key freely;
-never rename the key itself, and never assume the key still describes its
-current colour. Shadows are the exception to the prefix rule: a light ground
-casts where a dark one glows, so `--palace-shadow-raise` / `-overlay` are
-prefixed and redeclared per theme like any colour.
-
-**Never give a `--color-*` token the same name as a `--text-*` step**
-(`xs`, `sm`, `base`, `lg`, …). Tailwind's `text-*` namespace is served by
-both, so the two compile to the same `.text-*` rule and the colour wins. A
-colour called `base` made every `text-base` in the tree set
-`color: var(--palace-base)` — near-black on near-black, 1.05:1, caught only by
-the axe scan. That alias is now `ground`; the comment at the top of the
-`@theme inline` block in `app/globals.css` explains why. This failure is
-silent: no build warning, no type error.
-
-### Things that are load-bearing
-
-- **`lib/persistence.ts`** flushes on `pagehide` and `visibilitychange`, never
-  `beforeunload`. Removing that loses work on mobile.
-- **`lib/overlay-stack.ts`** routes every Escape to the topmost overlay. Adding
-  a `window` keydown listener in a component instead reintroduces the bug where
-  one Escape closed two dialogs.
-- **`withHistory` in `lib/store.ts`** wraps every change to the palace. A new
-  action that skips it is a change the user cannot undo. `updateSettings` is the
-  one deliberate exception: undoing a note must not flip the theme.
-- **`LocalStorageAdapter.save` refuses to write over a document this tab has not
-  seen**, and that check is all that stops two open tabs from erasing each
-  other. Do not write to `STORAGE_KEY` from anywhere else.
-- **`public/sw.js`** is hand-written and commented at length. Read those
-  comments before touching it; the failure mode is users pinned to a stale
-  build with no way to tell.
+- Every change to the palace goes through `withHistory` in `lib/store.ts`, or it
+  cannot be undone. `updateSettings` is the one deliberate exception.
+- A room's position changes only through `placeRoom`, which refuses a taken spot.
+- `lib/persistence.ts` flushes on `pagehide` and `visibilitychange`, never
+  `beforeunload`. Removing that loses work on phones.
+- `LocalStorageAdapter.save` refuses to write over a document this tab has not
+  seen. That check is what keeps two tabs from erasing each other. Nothing else
+  may write to `STORAGE_KEY`.
+- Read the comments in `public/sw.js` before touching it. A mistake there leaves
+  users on an old version with no way to tell.
 
 ### Gates
 
-`format:check` → `lint` → `typecheck` → `test:run` → `build:export` →
-`check-bundle` → `build` → `test:e2e`. All of them run in CI, and `deploy.yml`
-needs `ci` to pass first.
+`format:check`, `lint`, `typecheck`, `test:run`, `build:export`, `check-bundle`,
+`build`, `test:e2e`, in this order. CI runs them all, and nothing deploys until
+they pass.
 
-Do not weaken a test to make it pass, and do not suppress a lint rule — the
-`react-hooks/exhaustive-deps` suppression that used to live in
-`CommandPalette.tsx` was removed by restructuring the component, not by
-re-approving it.
+Do not weaken a test to make it pass, and do not suppress a lint rule. Fix the
+code, or restructure it.
