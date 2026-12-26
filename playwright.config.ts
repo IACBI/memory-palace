@@ -45,6 +45,14 @@ const EXPORT_URL = `http://localhost:${EXPORT_PORT}/memory-palace/`;
 const NOT_ABOUT_PHONES = ["**/assets.spec.ts", "**/security.spec.ts"];
 
 /**
+ * How long an assertion waits in the engines drawn in software here. Entering a
+ * room is a navigation, a hydration and a render, and with other workers beside
+ * it that outlasts the default five seconds. It changes no assertion, only how
+ * soon a slow machine is reported as a broken page.
+ */
+const PATIENT = { timeout: 15_000 };
+
+/**
  * Not the 2 and 3 of real hardware. WebKit is drawn in software here, where a
  * retina frame took over half a second and clicks timed out waiting for two.
  */
@@ -97,10 +105,12 @@ export default defineConfig({
     },
     {
       name: "firefox",
+      expect: PATIENT,
       use: { ...devices["Desktop Firefox"], baseURL: EXPORT_URL },
     },
     {
       name: "webkit",
+      expect: PATIENT,
       use: {
         ...devices["Desktop Safari"],
         ...WEBKIT_SCALE,
@@ -109,6 +119,7 @@ export default defineConfig({
     },
     {
       name: "iphone",
+      expect: PATIENT,
       testIgnore: NOT_ABOUT_PHONES,
       use: { ...devices["iPhone 15"], ...WEBKIT_SCALE, baseURL: EXPORT_URL },
     },
