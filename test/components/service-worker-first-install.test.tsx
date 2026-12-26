@@ -7,7 +7,10 @@ const messages = () => useToastStore.getState().toasts.map((t) => t.message);
 
 /** A registration with a worker being installed into it. */
 async function installing(controller: object | null) {
-  const worker = Object.assign(new EventTarget(), { state: "installing" });
+  const worker = Object.assign(new EventTarget(), {
+    state: "installing",
+    postMessage: () => {},
+  });
   const registration = Object.assign(new EventTarget(), {
     installing: worker,
     waiting: null,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { warmOfflineCache } from "@/lib/offline";
+import { warmReplacedCache } from "@/lib/offline";
 import {
   isOutdatedWorker,
   stopWaitingForOutdatedTabs,
@@ -54,10 +54,6 @@ export function ServiceWorkerManager() {
     // The very first worker claims the page too; that is not an update.
     let controlled = Boolean(navigator.serviceWorker.controller);
     const onControllerChange = () => {
-      if (!controlled) {
-        controlled = true;
-        return;
-      }
       // Reloaded only now, not on the click: the new worker has to be in
       // control before the page asks it for assets.
       if (accepted) {
@@ -65,11 +61,17 @@ export function ServiceWorkerManager() {
         return;
       }
       // This page's own build: it is already running the code it would reload
-      // for. Only the cache is new, and the page warmed the one before it.
+      // for. Only the cache is new. That can be so without a controller before
+      // it: a page reloaded past the old worker has none.
       const { controller } = navigator.serviceWorker;
       if (controller?.scriptURL === new URL(WORKER_URL, location.href).href) {
+        controlled = true;
         dismissPrompt();
-        warmOfflineCache();
+        warmReplacedCache();
+        return;
+      }
+      if (!controlled) {
+        controlled = true;
         return;
       }
       // Accepted in another tab. This one still runs the old code, whose files
@@ -97,6 +99,9 @@ export function ServiceWorkerManager() {
       })
       .then((registration) => {
         if (cancelled) return;
+
+        const next = registration.installing ?? registration.waiting;
+        next?.postMessage("I_CHECK");
 
         // Nothing to update on a first visit, and nothing to ask when the
         // worker being replaced is one that has to go.

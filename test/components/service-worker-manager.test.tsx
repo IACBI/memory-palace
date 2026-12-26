@@ -1,8 +1,18 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServiceWorkerManager } from "@/components/providers/ServiceWorkerManager";
-import { WORKER_URL } from "@/lib/outdated-tabs";
+import { warmOfflineCache } from "@/lib/offline";
+import { stopWaitingForOutdatedTabs, WORKER_URL } from "@/lib/outdated-tabs";
 import { useToastStore } from "@/lib/toast-store";
+
+// Watched, not replaced: what it does is in `test/lib/outdated-tabs.test.ts`.
+vi.mock("@/lib/outdated-tabs", async (original) => {
+  const actual = await original<typeof import("@/lib/outdated-tabs")>();
+  return {
+    ...actual,
+    stopWaitingForOutdatedTabs: vi.fn(actual.stopWaitingForOutdatedTabs),
+  };
+});
 
 const messages = () =>
   useToastStore.getState().toasts.map((toast) => toast.message);
@@ -28,8 +38,8 @@ class FakeRegistration extends EventTarget {
 class FakeContainer extends EventTarget {
   controller: FakeWorker | null = null;
   registration = new FakeRegistration();
-  ready = new Promise<never>(() => {});
-  register = async () => this.registration;
+  ready = Promise.resolve(this.registration);
+  register = vi.fn(async () => this.registration);
 }
 
 const url = (version: string) => `${location.origin}/sw.js?v=${version}`;
@@ -63,6 +73,7 @@ beforeEach(() => {
     value: container,
   });
   useToastStore.setState({ toasts: [] });
+  vi.mocked(stopWaitingForOutdatedTabs).mockClear();
 });
 
 afterEach(() => {
@@ -90,6 +101,7 @@ describe("the update prompt", () => {
   it("does not ask when an outdated worker is replaced", async () => {
     const worker = await installOver(new FakeWorker(url("an-old-build")));
     worker.enter("installed");
+    expect(messages()).toEqual([]);
     takeControl(worker);
     expect(messages()).toEqual([]);
   });
@@ -101,7 +113,14 @@ describe("the update prompt", () => {
   });
 });
 
-it("tells the worker that this page checks before saving", async () => {
+it("tells the worker it registers that this page checks", async () => {
+  container.registration.installing = new FakeWorker(OWN);
+  const { postMessage } = container.registration.installing;
+  await installOver(new FakeWorker(url("an-old-build")));
+  expect(postMessage).toHaveBeenCalledWith("I_CHECK");
+});
+
+it("tells a worker that asks that this page checks before saving", async () => {
   await installOver(null);
   const { port1, port2 } = new MessageChannel();
   const answer = new Promise((resolve) => {
@@ -113,3 +132,46 @@ it("tells the worker that this page checks before saving", async () => {
   await expect(answer).resolves.toBe(true);
   port1.close();
 });
+
+describe("the wait for outdated tabs", () => {
+  it("ends when the worker says they are reloaded", async () => {
+    await installOver(new FakeWorker(url("an-old-build")));
+    expect(stopWaitingForOutdatedTabs).not.toHaveBeenCalled();
+    container.dispatchEvent(
+      new MessageEvent("message", { data: "OUTDATED_TABS_RELOADED" }),
+    );
+    expect(stopWaitingForOutdatedTabs).toHaveBeenCalled();
+  });
+
+  it("ends when no worker can be registered to reload them", async () => {
+    container.register.mockRejectedValue(new Error("refused"));
+    await installOver(new FakeWorker(url("an-old-build")));
+    expect(stopWaitingForOutdatedTabs).toHaveBeenCalled();
+  });
+});
+
+it.each([
+  ["", true],
+  [", also for a page reloaded past the cache", false],
+])(
+  "warms the cache of the worker that replaced the one asked%s",
+  async (_, controlled) => {
+    const outdated = new FakeWorker(url("an-old-build"));
+    const worker = await installOver(outdated);
+    if (!controlled) container.controller = null;
+    cleanup();
+    render(<ServiceWorkerManager />);
+
+    warmOfflineCache();
+    await act(async () => {});
+    // Busy, it could not be replaced.
+    expect(outdated.postMessage).not.toHaveBeenCalled();
+
+    takeControl(worker);
+    await act(async () => {});
+    expect(worker.postMessage).toHaveBeenCalledWith({
+      type: "WARM",
+      assets: [],
+    });
+  },
+);

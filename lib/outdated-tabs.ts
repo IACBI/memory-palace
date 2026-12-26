@@ -16,8 +16,17 @@ export const WORKER_SCOPE = `${BASE_PATH}/`;
 /** `public/sw.js` reads the prefix too: from its own URL and its cache names. */
 export const WORKER_URL = `${BASE_PATH}/sw.js?v=safe-${BUILD_ID}`;
 
-/** Past this, a slow or stuck update costs more than the risk it removes. */
+/** The cache `public/sw.js` keeps for as long as it is reloading old tabs. */
+const RELOADING = "memory-palace-safe-reloading";
+
+/** Past this, an update that has not begun costs more than it protects. */
 const MAX_WAIT_MS = 10_000;
+
+/**
+ * How much longer to wait for reloads that are under way. An old tab on a busy
+ * device can take twenty seconds to go, and saves blindly when it does.
+ */
+const MAX_RELOAD_MS = 20_000;
 
 let release: () => void = () => {};
 const reloaded = new Promise<void>((resolve) => {
@@ -37,29 +46,43 @@ export function stopWaitingForOutdatedTabs(): void {
 }
 
 async function mayHaveOutdatedTabs(): Promise<boolean> {
-  const { controller } = navigator.serviceWorker;
-  if (controller) return isOutdatedWorker(controller);
   // A page reloaded past the cache has no controller, but the tabs beside it
   // may.
-  const registration =
-    await navigator.serviceWorker.getRegistration(WORKER_SCOPE);
-  return isOutdatedWorker(registration?.active ?? null);
+  const worker =
+    navigator.serviceWorker.controller ??
+    (await navigator.serviceWorker.getRegistration(WORKER_SCOPE))?.active ??
+    null;
+  if (isOutdatedWorker(worker)) return true;
+  // The mark is made while the worker activates, and outlasts that: only then
+  // does the browser let the old tabs reload, and they save until they do.
+  if (worker?.state === "activating") {
+    await new Promise((resolve) =>
+      worker.addEventListener("statechange", resolve, { once: true }),
+    );
+  }
+  return caches.has(RELOADING);
 }
 
 /**
  * Resolves once no tab of an older build is left to write. At once, unless the
- * worker from before this build is still the one installed.
+ * worker from before `safe-` is still installed, or is just being replaced.
  */
 export async function outdatedTabsReloaded(): Promise<void> {
   if (process.env.NODE_ENV !== "production") return;
   if (!("serviceWorker" in navigator)) return;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, MAX_WAIT_MS);
-  });
+  const pause = (ms: number) =>
+    new Promise((resolve) => (timer = setTimeout(resolve, ms)));
+  const giveUp = async () => {
+    await pause(MAX_WAIT_MS);
+    if (!(await caches.has(RELOADING))) return;
+    await pause(MAX_RELOAD_MS);
+    // Left behind if the worker was stopped halfway. Never wait for it twice.
+    await caches.delete(RELOADING);
+  };
   await Promise.race([
-    timeout,
+    giveUp().catch(() => undefined),
     mayHaveOutdatedTabs().then(
       (wait) => (wait ? reloaded : undefined),
       () => undefined,
