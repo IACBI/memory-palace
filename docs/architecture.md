@@ -146,6 +146,10 @@ A reload makes the old code save one last time. So that this cannot erase
 anything, the new tab waits for the reloads before it reads the palace, for ten
 seconds at most, and only while an older worker is installed.
 
+The reload has a price, paid once: whatever an old tab held only in memory is
+gone. That is a half-filled dialog, its undo history, a change it could not save
+because storage was full, and a version it was still offering back.
+
 An old tab can still overwrite newer work if:
 
 - the takeover needs more than those ten seconds;
