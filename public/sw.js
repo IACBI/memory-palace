@@ -25,10 +25,32 @@
  * sends `SKIP_WAITING`, which happens when the reader accepts the update
  * prompt. Swapping the code under a page mid-session is how a "refresh loses
  * my work" bug gets written.
+ *
+ * ## The one exception
+ *
+ * Builds up to August 2026 saved the whole palace without checking whether
+ * another tab had saved since, so one tab left open could erase everything
+ * done in a newer one. Only a worker can reach those tabs. Pages that do check
+ * register with a version starting `safe-`, and such a worker, installing over
+ * one without it, does not wait: it takes over and reloads every tab that does
+ * not say it checks. (The first build that did check could not say so yet, and
+ * is reloaded with the rest.) Between two `safe-` builds nothing changes: the
+ * new worker waits to be accepted.
  */
 
 const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
-const CACHE = `memory-palace-${BUILD}`;
+const PREFIX = "memory-palace-";
+const CACHE = `${PREFIX}${BUILD}`;
+const SAFE = "safe-";
+
+/** Whether the installation being replaced may have tabs that save blindly. */
+async function replacesUnsafeBuild() {
+  if (!BUILD.startsWith(SAFE)) return false;
+  const keys = await caches.keys();
+  return keys.some(
+    (key) => key.startsWith(PREFIX) && !key.startsWith(PREFIX + SAFE),
+  );
+}
 
 /**
  * Documents worth having before they are ever asked for.
@@ -149,25 +171,72 @@ async function warm(assets) {
 
   const mark = new URL(WARMED, self.registration.scope).href;
   if (await cache.match(mark)) return;
-  if (await precacheAll(REST)) await cache.put(mark, new Response(""));
+  // A worker that took over at once has not fetched the start URL either.
+  const started = await cache.match(self.registration.scope);
+  const rest = started ? REST : [...START, ...REST];
+  if (await precacheAll(rest)) await cache.put(mark, new Response(""));
+}
+
+/** How long a tab has to say that it checks before it saves. */
+const ANSWER_MS = 1000;
+
+/** Asks a tab whether it checks before it saves. An old build never answers. */
+function checksBeforeSaving(client) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => resolve(true);
+    setTimeout(resolve, ANSWER_MS, false);
+    client.postMessage("DO_YOU_CHECK", [port2]);
+  });
+}
+
+/**
+ * Reloads every tab of a build that saves without checking, then tells the
+ * others it is safe to read the palace.
+ *
+ * Asking errs towards reloading, which costs a safe tab nothing but the reload:
+ * both kinds save what they hold on the way out.
+ */
+async function reloadOutdatedTabs() {
+  const clients = await self.clients.matchAll({ type: "window" });
+  const answers = await Promise.all(clients.map(checksBeforeSaving));
+
+  const reloads = clients
+    .filter((_, i) => !answers[i])
+    // Without the fragment, or `navigate` would only scroll to it.
+    .map((client) => client.navigate(client.url.split("#")[0]));
+
+  // Not returned: these navigations are held until `activate` finishes, so
+  // waiting for them inside it would never end.
+  void Promise.allSettled(reloads).then(() => {
+    for (const client of clients) client.postMessage("OUTDATED_TABS_RELOADED");
+  });
 }
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(precacheAll(START));
+  event.waitUntil(
+    (async () => {
+      // Straight away: until the old tabs are gone they can still erase
+      // something. The cache is filled when a page sends `WARM`.
+      if (await replacesUnsafeBuild()) self.skipWaiting();
+      else await precacheAll(START);
+    })(),
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key.startsWith("memory-palace-") && key !== CACHE)
-            .map((key) => caches.delete(key)),
-        ),
-      )
-      .then(() => self.clients.claim()),
+    (async () => {
+      const replacesUnsafe = await replacesUnsafeBuild();
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith(PREFIX) && key !== CACHE)
+          .map((key) => caches.delete(key)),
+      );
+      await self.clients.claim();
+      if (replacesUnsafe) await reloadOutdatedTabs();
+    })(),
   );
 });
 
@@ -201,7 +270,11 @@ async function staleWhileRevalidate(request) {
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   try {
-    const response = await fetch(request);
+    // Documents go past the HTTP cache, which Pages lets hold one for ten
+    // minutes: right after a deploy it would bring back a tab of the old build.
+    const response = await (request.mode === "navigate"
+      ? fetch(request, { cache: "no-cache" })
+      : fetch(request));
     if (response.ok) cache.put(request, response.clone());
     return response;
   } catch (error) {
