@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openPalace } from "./helpers";
+import { openNavigation, openPalace } from "./helpers";
 
 const sheet = "dialog";
 
@@ -61,6 +61,7 @@ test("the sidebar offers the cheatsheet to people who never press ?", async ({
 }) => {
   await openPalace(page, "./");
 
+  await openNavigation(page);
   await page.getByRole("button", { name: "Keyboard shortcuts ?" }).click();
   await expect(
     page.getByRole(sheet, { name: "Keyboard shortcuts" }),

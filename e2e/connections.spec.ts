@@ -25,21 +25,29 @@ async function openRoomCanvas(page: Page) {
 }
 
 /**
- * Clicks a point that genuinely lies on the nth curve.
+ * Clicks a point that genuinely lies on a curve.
  *
  * A curve's bounding-box centre is not on the curve, so clicking the element
- * the way Playwright normally would lands on whatever is behind it.
+ * the way Playwright normally would lands on whatever is behind it. Nor is its
+ * midpoint always in the open, or the whole of it: on a phone the cards are
+ * wider than the distance between them.
  */
-async function clickCurve(page: Page, index = 0) {
-  const point = await page.evaluate((n) => {
-    const paths = [
-      ...document.querySelectorAll('main path[stroke="transparent"]'),
-    ] as SVGPathElement[];
-    const path = paths[n];
-    const rect = path.ownerSVGElement!.getBoundingClientRect();
-    const at = path.getPointAtLength(path.getTotalLength() * 0.5);
-    return { x: rect.left + at.x, y: rect.top + at.y };
-  }, index);
+async function clickCurve(page: Page) {
+  const point = await page.evaluate(() => {
+    const paths = document.querySelectorAll<SVGPathElement>(
+      'main path[stroke="transparent"]',
+    );
+    for (const path of paths) {
+      const rect = path.ownerSVGElement!.getBoundingClientRect();
+      const length = path.getTotalLength();
+      for (const share of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+        const at = path.getPointAtLength(length * share);
+        const point = { x: rect.left + at.x, y: rect.top + at.y };
+        if (document.elementFromPoint(point.x, point.y) === path) return point;
+      }
+    }
+    throw new Error("Every curve is under cards");
+  });
   await page.mouse.click(point.x, point.y);
 }
 

@@ -54,25 +54,25 @@ test("Escape clears the graph cursor", async ({ page }) => {
 
 test("a plain wheel leaves the graph alone; Ctrl and wheel zooms it", async ({
   page,
+  browserName,
+  isMobile,
 }) => {
+  test.skip(
+    browserName === "webkit" && isMobile,
+    "Playwright has no wheel in mobile WebKit, and an iPhone has none either",
+  );
+  // Laid out and framed once, before it is drawn. With motion the view is framed
+  // again when the nodes come to rest, which takes over two seconds in WebKit
+  // and looks like the zoom this is about.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await openPalace(page, "./graph/");
   await graphSettled(page);
   const node = page.locator(`${GRAPH} circle`).first();
   const width = async () => (await node.boundingBox())!.width;
-  // The view fits itself once more after the nodes have come to rest.
-  let before = await width();
-  await expect
-    .poll(
-      async () => {
-        const last = before;
-        before = await width();
-        return Math.abs(before - last);
-      },
-      { intervals: [400] },
-    )
-    .toBeLessThan(0.05);
+  const before = await width();
 
-  await page.mouse.move(640, 400);
+  const graph = (await page.locator(GRAPH).boundingBox())!;
+  await page.mouse.move(graph.x + graph.width / 2, graph.y + graph.height / 2);
   await page.mouse.wheel(0, -400);
   await page.waitForTimeout(100);
   expect(await width()).toBeCloseTo(before, 1);
@@ -133,14 +133,31 @@ test("Tab is trapped inside the object editor", async ({ page }) => {
   }
 });
 
-test("the skip link jumps to the main content", async ({ page }) => {
+test("focus returns to a button that was clicked", async ({ page }) => {
+  await openPalace(page, "./");
+  const button = page.getByRole("button", { name: /^Search the palace/ });
+  await button.click();
+  await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+});
+
+test("the skip link jumps to the main content", async ({
+  page,
+  browserName,
+}) => {
   await openPalace(page, "./");
   // Reload so the document starts fresh: answering the first-run choice left
   // focus on that button, and Tab would continue from there.
   await page.reload();
-  await page.keyboard.press("Tab");
-
   const skip = page.getByRole("link", { name: /skip to content/i });
+  if (browserName === "webkit") {
+    // Safari's Tab passes over every link until its reader turns that on, and a
+    // page cannot. The link still has to work for whoever has.
+    await skip.focus();
+  } else {
+    await page.keyboard.press("Tab");
+  }
   await expect(skip).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#main$/);

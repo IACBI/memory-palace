@@ -15,7 +15,7 @@ const read = (page: Page, key: string) =>
 
 test("two open tabs do not overwrite each other", async ({ page, context }) => {
   await openPalace(page);
-  await expect(page.getByText(/^Saved/)).toBeVisible();
+  await expect.poll(() => read(page, STORAGE_KEY)).not.toBeNull();
   const other = await context.newPage();
   await other.goto("./settings/");
   await expect(other.getByRole("radio", { name: "Parchment" })).toBeVisible();

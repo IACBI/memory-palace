@@ -1,12 +1,19 @@
-import { expect, test, type Page } from "@playwright/test";
-import { GRAPH, objectCards, openFirstRoom, openPalace } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import {
+  GRAPH,
+  objectCards,
+  openFirstRoom,
+  openNavigation,
+  openPalace,
+} from "./helpers";
+import { test } from "./network";
 
 /**
  * The app is entirely local-first, so being unusable offline was the one place
  * the product contradicted its own premise.
  *
- * The service worker only registers in a production build, which is what both
- * Playwright projects serve.
+ * The service worker only registers in a production build, which is what every
+ * Playwright project serves.
  */
 
 /** Resolves once a worker is controlling the page. */
@@ -106,29 +113,34 @@ async function waitForCached(page: Page, fragment: string) {
     .toBe(true);
 }
 
-test("the palace still opens with the network cut", async ({ page }) => {
+test("the palace still opens with the network cut", async ({
+  page,
+  network,
+}) => {
   await becomeReturningVisitor(page, "./");
 
-  await page.context().setOffline(true);
+  await network.cut();
   try {
     await page.reload();
     // The whole shell, not just a document. The greeting is the proof that
     // hydration ran: the server renders "Welcome back" and the client replaces
     // it with the reader's own time of day.
-    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
     await expect(
       page.getByRole("heading", { level: 1, name: /Good |Still awake/ }),
     ).toBeVisible();
+    await openNavigation(page);
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
     await expect(
       page.getByRole("link", { name: /Palace/i }).first(),
     ).toBeVisible();
   } finally {
-    await page.context().setOffline(false);
+    await network.restore();
   }
 });
 
 test("a room loaded directly offline still renders its objects", async ({
   page,
+  network,
 }) => {
   await becomeReturningVisitor(page, "./palace/");
   // Not just "/room": a prefetched payload matches that before the document
@@ -140,19 +152,20 @@ test("a room loaded directly offline still renders its objects", async ({
     .first()
     .getAttribute("href");
 
-  await page.context().setOffline(true);
+  await network.cut();
   try {
     // A cold load of a route the reader never opened. The precached room
     // document answers it, and the objects come from local storage.
     await page.goto(roomHref!);
     await expect(objectCards(page).first()).toBeVisible();
   } finally {
-    await page.context().setOffline(false);
+    await network.restore();
   }
 });
 
 test("clicking through to a room works offline once the app is cached", async ({
   page,
+  network,
 }) => {
   await becomeReturningVisitor(page, "./palace/");
 
@@ -160,21 +173,22 @@ test("clicking through to a room works offline once the app is cached", async ({
   // the precached room document covers for any that are missing.
   await waitForCached(page, "__warmed");
 
-  await page.context().setOffline(true);
+  await network.cut();
   try {
     await openFirstRoom(page);
   } finally {
-    await page.context().setOffline(false);
+    await network.restore();
   }
 });
 
 test("the overlays and the graph open offline without having been used", async ({
   page,
+  network,
 }) => {
   await becomeReturningVisitor(page, "./");
   await waitForCached(page, "__warmed");
 
-  await page.context().setOffline(true);
+  await network.cut();
   try {
     await page.reload();
     await expect(
@@ -189,17 +203,18 @@ test("the overlays and the graph open offline without having been used", async (
     await page.goto("./graph/");
     await expect(page.locator(`${GRAPH} circle`).first()).toBeVisible();
   } finally {
-    await page.context().setOffline(false);
+    await network.restore();
   }
 });
 
 test("a change made offline is still there when the network returns", async ({
   page,
+  network,
 }) => {
   await becomeReturningVisitor(page, "./palace/");
   await waitForCached(page, "/palace");
 
-  await page.context().setOffline(true);
+  await network.cut();
   try {
     await page.reload();
     await page.getByRole("button", { name: /add room/i }).click();
@@ -210,7 +225,7 @@ test("a change made offline is still there when the network returns", async ({
       page.getByRole("link", { name: "Open Written offline" }),
     ).toBeVisible();
   } finally {
-    await page.context().setOffline(false);
+    await network.restore();
   }
 
   await page.reload();

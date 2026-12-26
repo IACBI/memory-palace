@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Two projects on purpose:
+ * Two builds, in desktop Chromium:
  *
  * - `server` runs against `next start`, the default server-capable build.
  * - `export` runs against the `GITHUB_PAGES=true` static export served from
@@ -11,6 +11,12 @@ import { defineConfig, devices } from "@playwright/test";
  *
  * `npm run test:e2e` builds the export first and the server build second, so
  * both `out/` and `.next` are present and valid when the servers start.
+ *
+ * And four browsers, all on the export, since that is what readers get:
+ * `firefox`, `webkit` (Safari's engine), and two emulated phones, `iphone` on
+ * WebKit and `pixel` on Chromium. `npm run test:browsers` runs those. Emulation
+ * is an engine with a phone's window, touch and user agent, not a phone: there
+ * is no on-screen keyboard, no collapsing address bar and no screen reader.
  */
 
 /**
@@ -25,6 +31,24 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const SERVER_PORT = process.env.PW_SERVER_PORT ?? "3000";
 const EXPORT_PORT = process.env.PW_EXPORT_PORT ?? "4173";
+/**
+ * Leaves out `server` and the `next start` it needs, so that the browsers can
+ * be run from an export alone. Set by `npm run test:browsers`.
+ */
+const EXPORT_ONLY = process.env.PW_EXPORT_ONLY === "1";
+const EXPORT_URL = `http://localhost:${EXPORT_PORT}/memory-palace/`;
+
+/**
+ * What the site sends rather than how it is drawn: the same bytes whatever the
+ * window, and each phone's engine is asked about them by a desktop project.
+ */
+const NOT_ABOUT_PHONES = ["**/assets.spec.ts", "**/security.spec.ts"];
+
+/**
+ * Not the 2 and 3 of real hardware. WebKit is drawn in software here, where a
+ * retina frame took over half a second and clicks timed out waiting for two.
+ */
+const WEBKIT_SCALE = { deviceScaleFactor: 1 };
 
 export default defineConfig({
   testDir: "./e2e",
@@ -53,32 +77,62 @@ export default defineConfig({
   projects: [
     // Both base URLs end in a slash so specs can navigate with relative paths
     // (`./palace/`) and resolve correctly under the export's base path.
-    {
-      name: "server",
-      use: {
-        ...devices["Desktop Chrome"],
-        baseURL: `http://localhost:${SERVER_PORT}/`,
-      },
-    },
+    ...(EXPORT_ONLY
+      ? []
+      : [
+          {
+            name: "server",
+            use: {
+              ...devices["Desktop Chrome"],
+              baseURL: `http://localhost:${SERVER_PORT}/`,
+            },
+          },
+        ]),
     {
       name: "export",
       use: {
         ...devices["Desktop Chrome"],
-        baseURL: `http://localhost:${EXPORT_PORT}/memory-palace/`,
+        baseURL: EXPORT_URL,
       },
+    },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"], baseURL: EXPORT_URL },
+    },
+    {
+      name: "webkit",
+      use: {
+        ...devices["Desktop Safari"],
+        ...WEBKIT_SCALE,
+        baseURL: EXPORT_URL,
+      },
+    },
+    {
+      name: "iphone",
+      testIgnore: NOT_ABOUT_PHONES,
+      use: { ...devices["iPhone 15"], ...WEBKIT_SCALE, baseURL: EXPORT_URL },
+    },
+    {
+      name: "pixel",
+      testIgnore: NOT_ABOUT_PHONES,
+      use: { ...devices["Pixel 7"], baseURL: EXPORT_URL },
     },
   ],
 
   webServer: [
-    {
-      command: `npm run start -- --port ${SERVER_PORT}`,
-      url: `http://localhost:${SERVER_PORT}`,
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
+    ...(EXPORT_ONLY
+      ? []
+      : [
+          {
+            command: `npm run start -- --port ${SERVER_PORT}`,
+            url: `http://localhost:${SERVER_PORT}`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+          },
+        ]),
     {
       command: `npm run serve:export -- --port ${EXPORT_PORT}`,
-      url: `http://localhost:${EXPORT_PORT}/memory-palace/`,
+      url: EXPORT_URL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
