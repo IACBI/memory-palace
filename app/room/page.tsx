@@ -17,8 +17,9 @@ export const metadata: Metadata = {
  *
  * The `<Suspense>` boundary is required: `RoomView` calls `useSearchParams()`.
  *
- * A `CanvasStage`, like the graph and the floor plan: the room's canvas takes
- * the whole window and its own chrome floats over it.
+ * A `CanvasStage`, like the graph and the floor plan. Unlike them, the chrome
+ * sits above the canvas rather than over it: cards can be anywhere in a room,
+ * so there is no corner that is safe to cover.
  */
 export default function RoomPage() {
   return (

@@ -116,15 +116,13 @@ export function ServiceWorkerManager() {
         registration.addEventListener("updatefound", () => {
           const installing = registration.installing;
           if (!installing) return;
-          // Decided here rather than once it has installed: by then a first
-          // worker can already be in control, and pass for an update.
-          const isUpdate = needsConsent();
+          // Decided now, not once it has installed: by the time Safari reports
+          // that, a first worker may have claimed the page already, and was
+          // offered as an update to itself.
+          const isUpdate =
+            navigator.serviceWorker.controller !== null && needsConsent();
           installing.addEventListener("statechange", () => {
-            if (
-              isUpdate &&
-              installing.state === "installed" &&
-              navigator.serviceWorker.controller
-            ) {
+            if (isUpdate && installing.state === "installed") {
               promptToUpdate(installing);
             }
           });

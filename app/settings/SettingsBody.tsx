@@ -490,7 +490,7 @@ export function SettingsBody() {
             <p className="mb-4 text-xs text-muted">
               Press <Kbd>?</Kbd> anywhere to bring this list up as a card.
             </p>
-            <ShortcutList />
+            <ShortcutList headingLevel="h4" />
           </div>
         </div>
       </section>

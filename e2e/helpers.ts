@@ -20,6 +20,27 @@ export async function openPalace(page: Page, path = "./") {
   await expect(sample).toBeHidden();
 }
 
+/** Brings up the navigation, which a phone keeps in a drawer. */
+export async function openNavigation(page: Page) {
+  const drawer = page.getByRole("button", { name: "Open navigation" });
+  if (await drawer.isVisible()) await drawer.click();
+}
+
+/**
+ * Asserts that the shell around a canvas is there, or has been sent away: the
+ * top bar everywhere, and the sidebar where the window is wide enough for one.
+ */
+export async function expectChrome(page: Page, shown: boolean) {
+  await expect(page.locator("header[data-shell-chrome]")).toBeVisible({
+    visible: shown,
+  });
+  if (page.viewportSize()!.width >= 768) {
+    await expect(page.locator("body > div > aside")).toBeVisible({
+      visible: shown,
+    });
+  }
+}
+
 /** Opens a route without answering the first-run choice. */
 export async function openFresh(page: Page, path = "./") {
   await page.goto(path);

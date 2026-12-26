@@ -109,9 +109,9 @@ export function RoomChamber({
         >
           <RoomIcon name={room.icon} size={18} strokeWidth={1.75} aria-hidden />
         </span>
-        <h3 className="font-display text-base leading-tight font-semibold tracking-tight text-text">
+        <h2 className="font-display text-base leading-tight font-semibold tracking-tight text-text">
           {room.name}
-        </h3>
+        </h2>
         {/* A room two rows tall has no height for it, only for half a line. */}
         <p className="mt-1 line-clamp-2 text-xs text-muted [@container(max-height:9rem)]:hidden">
           {room.description}

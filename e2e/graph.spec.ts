@@ -1,13 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { GRAPH, graphSettled as settled, openPalace } from "./helpers";
 
-test("every node ends up inside the canvas", async ({ page }) => {
-  await openPalace(page, "./graph/");
-  await settled(page);
-
-  // A force layout has no obligation to stay in the box it started in, and a
-  // palace with unconnected objects used to settle with nodes off-screen.
-  const outside = await page.evaluate((selector) => {
+/** How many nodes are drawn where nobody can see them. */
+function nodesOutside(page: Page) {
+  return page.evaluate((selector) => {
     const svg = document.querySelector(selector)!;
     const frame = svg.getBoundingClientRect();
     return [...svg.querySelectorAll("circle")].filter((circle) => {
@@ -21,7 +17,26 @@ test("every node ends up inside the canvas", async ({ page }) => {
       );
     }).length;
   }, GRAPH);
-  expect(outside).toBe(0);
+}
+
+test("every node ends up inside the canvas", async ({ page }) => {
+  await openPalace(page, "./graph/");
+  await settled(page);
+
+  // A force layout has no obligation to stay in the box it started in, and a
+  // palace with unconnected objects used to settle with nodes off-screen.
+  // Polled: the view is framed again once the nodes come to rest.
+  await expect.poll(() => nodesOutside(page)).toBe(0);
+});
+
+test("a phone sees every node without motion to bring them in", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openPalace(page, "./graph/");
+  await settled(page);
+  await expect.poll(() => nodesOutside(page)).toBe(0);
 });
 
 test("the most connected objects are named without hovering", async ({

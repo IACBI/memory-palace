@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Menu as MenuIcon } from "lucide-react";
+import { Menu as MenuIcon, X } from "lucide-react";
 import { SidebarContent } from "@/components/shell/SidebarContent";
 import { IconButton } from "@/components/ui/IconButton";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
@@ -44,12 +44,10 @@ export function MobileDrawer() {
       {open
         ? createPortal(
             <div className="fixed inset-0 z-[var(--z-overlay)] md:hidden">
-              <button
-                type="button"
-                aria-label="Close navigation"
-                tabIndex={-1}
+              <div
+                className="motion-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
                 onClick={() => setOpen(false)}
-                className="motion-fade-in absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm"
+                aria-hidden
               />
               <div
                 ref={panelRef}
@@ -58,6 +56,16 @@ export function MobileDrawer() {
                 aria-modal="true"
                 aria-label="Navigation"
               >
+                {/* Inside the dialog, unlike the backdrop: with a screen reader
+                    on a phone there is no Escape, and nothing outside an
+                    `aria-modal` can be reached. */}
+                <IconButton
+                  label="Close navigation"
+                  onClick={() => setOpen(false)}
+                  className="absolute top-5 right-3"
+                >
+                  <X size={18} strokeWidth={1.75} aria-hidden />
+                </IconButton>
                 <SidebarContent onNavigate={() => setOpen(false)} />
               </div>
             </div>,

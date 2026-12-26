@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openPalace } from "./helpers";
+import { openNavigation, openPalace } from "./helpers";
 
 /**
  * Baseline flows that must keep working through every refactor. Runs against
@@ -9,6 +9,7 @@ import { openPalace } from "./helpers";
 test("dashboard renders the seeded palace", async ({ page }) => {
   await openPalace(page, "./");
   await expect(page.getByText(/\d+ rooms · \d+ objects/)).toBeVisible();
+  await openNavigation(page);
   await expect(
     page.getByRole("navigation").getByRole("link", { name: "Palace" }),
   ).toBeVisible();
@@ -63,7 +64,14 @@ test("creates a room and it survives a reload", async ({ page }) => {
 
 test("every route responds without a client error", async ({ page }) => {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", ({ message }) => {
+    // How WebKit words a prefetch cut short by going to the next page. Nothing
+    // threw: only this engine reports it, and always for a payload.
+    if (/\/memory-palace\/.* due to access control checks\.$/.test(message)) {
+      return;
+    }
+    errors.push(message);
+  });
 
   await openPalace(page, "./");
   for (const route of ["./palace/", "./library/", "./graph/", "./settings/"]) {

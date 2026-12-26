@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   GRAPH,
+  expectChrome,
   graphSettled,
   openFirstRoom,
   openPalace,
@@ -53,14 +54,16 @@ test("the graph canvas fills what the shell leaves", async ({ page }) => {
 test("a room's canvas fills what the shell leaves", async ({ page }) => {
   await openPalace(page, "./palace/");
   await openFirstRoom(page);
+  await waitForAnimations(page);
 
   const viewport = await stageHeight(page);
   const box = await boxOf(page, CANVAS.room);
 
-  // Inset at the top for the floating header, and padded — so this asks only
-  // that the canvas is the majority of the screen rather than a 60vh box.
+  // The room's name and buttons are above it, so this asks only that the canvas
+  // is the majority of the screen rather than a 60vh box. Across, it is all of
+  // what the shell leaves.
   expect(box.height).toBeGreaterThan((viewport - HEADER) * 0.6);
-  expect(box.width).toBeGreaterThan(400);
+  expect(box.width).toBeCloseTo((await boxOf(page, "main")).width, 0);
 });
 
 test("the floor plan fills what the shell leaves", async ({ page }) => {
@@ -107,14 +110,13 @@ test("F sends the graph fullscreen and Escape brings the chrome back", async ({
   await openPalace(page, "./graph/");
   await graphSettled(page);
 
-  const sidebar = page.locator("body > div > aside");
   const before = await boxOf(page, CANVAS.graph);
-  await expect(sidebar).toBeVisible();
+  await expectChrome(page, true);
 
   await page.getByRole("listbox", { name: "Knowledge graph" }).focus();
   await page.keyboard.press("f");
 
-  await expect(sidebar).toBeHidden();
+  await expectChrome(page, false);
   const viewport = await stageHeight(page);
   await expect
     .poll(async () => (await boxOf(page, CANVAS.graph)).height)
@@ -122,7 +124,7 @@ test("F sends the graph fullscreen and Escape brings the chrome back", async ({
 
   await page.keyboard.press("Escape");
 
-  await expect(sidebar).toBeVisible();
+  await expectChrome(page, true);
   await expect
     .poll(async () => (await boxOf(page, CANVAS.graph)).height)
     .toBeLessThanOrEqual(before.height + 1);
@@ -147,7 +149,7 @@ test("leaving a canvas route leaves fullscreen", async ({ page }) => {
   await openPalace(page, "./palace/");
 
   await page.getByRole("button", { name: "Fill the screen" }).click();
-  await expect(page.locator("body > div > aside")).toBeHidden();
+  await expectChrome(page, false);
 
   // The palette is how you navigate with the sidebar gone, so this checks both
   // that it still opens in fullscreen and that arriving somewhere with no
@@ -165,5 +167,5 @@ test("leaving a canvas route leaves fullscreen", async ({ page }) => {
     .click();
 
   await expect(page).toHaveURL(/library/);
-  await expect(page.locator("body > div > aside")).toBeVisible();
+  await expectChrome(page, true);
 });

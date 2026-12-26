@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { openPalace, waitForAnimations } from "./helpers";
+import {
+  objectCards,
+  openFirstRoom,
+  openPalace,
+  waitForAnimations,
+} from "./helpers";
 
 /**
  * What the rebuild added: a 44px touch floor, three navigation tiers, and
@@ -70,6 +75,36 @@ test.describe("touch targets", () => {
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(HIT_MIN);
     }
   });
+});
+
+test("no field makes an iPhone zoom in", async ({ page, isMobile }) => {
+  test.skip(
+    !isMobile,
+    "The rule is for touch screens, which are emulated here",
+  );
+
+  // Safari zooms the page to a focused field set below 16px. Emulation does
+  // not, so this asks for the cause.
+  const small = () =>
+    page
+      .locator("input:visible, select:visible, textarea:visible")
+      .evaluateAll((fields) =>
+        fields
+          .filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16)
+          .map((field) => field.outerHTML.slice(0, 120)),
+      );
+
+  await openPalace(page, "./");
+  for (const route of ["./", "./library/"]) {
+    await page.goto(route);
+    await expect(page.locator("main input").first()).toBeVisible();
+    expect(await small()).toEqual([]);
+  }
+  await page.goto("./palace/");
+  await openFirstRoom(page);
+  await objectCards(page).first().click();
+  await expect(page.getByRole("dialog", { name: /^Edit / })).toBeVisible();
+  expect(await small()).toEqual([]);
 });
 
 test.describe("navigation tiers", () => {

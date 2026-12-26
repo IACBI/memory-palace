@@ -52,6 +52,33 @@ export function movedBy(
   };
 }
 
+/** A box on screen, as `getBoundingClientRect` describes it. */
+export interface Box extends CanvasSize {
+  left: number;
+  top: number;
+}
+
+/**
+ * The percentage position a card is drawn at, given the one it is stored at.
+ *
+ * They part where a card would hang off the edge of the canvas and is held
+ * inside it instead. Less than a pixel is rounding, not holding.
+ */
+export function drawnPosition(
+  position: { x: number; y: number },
+  card: Box,
+  canvas: Box,
+): Point {
+  if (canvas.width === 0 || canvas.height === 0) return position;
+  const x = card.left + card.width / 2 - canvas.left;
+  const y = card.top + card.height / 2 - canvas.top;
+  const stored = toPixels(position, canvas);
+  return {
+    x: Math.abs(x - stored.x) < 1 ? position.x : (x / canvas.width) * 100,
+    y: Math.abs(y - stored.y) < 1 ? position.y : (y / canvas.height) * 100,
+  };
+}
+
 /**
  * Control point of the quadratic curve from `a` to `b`.
  *

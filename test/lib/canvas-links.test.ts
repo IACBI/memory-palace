@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  drawnPosition,
   linkMidpoint,
   linkPath,
   movedBy,
@@ -14,6 +15,37 @@ describe("toPixels", () => {
   it("maps a percentage position onto the measured canvas", () => {
     expect(toPixels({ x: 50, y: 50 }, SIZE)).toEqual({ x: 400, y: 200 });
     expect(toPixels({ x: 0, y: 100 }, SIZE)).toEqual({ x: 0, y: 400 });
+  });
+});
+
+describe("drawnPosition", () => {
+  const canvas = { left: 100, top: 50, width: 800, height: 400 };
+  const centredOn = (x: number, y: number) => ({
+    left: 100 + x - 90,
+    top: 50 + y - 60,
+    width: 180,
+    height: 120,
+  });
+
+  it("is the stored position, exactly, for a card drawn on it", () => {
+    const stored = { x: 33.3, y: 50 };
+    expect(drawnPosition(stored, centredOn(266.4, 200.4), canvas)).toEqual(
+      stored,
+    );
+  });
+
+  it("is where the card is held, on the axis it is held on", () => {
+    const stored = { x: 50, y: 5 };
+    expect(drawnPosition(stored, centredOn(400, 60), canvas)).toEqual({
+      x: 50,
+      y: 15,
+    });
+  });
+
+  it("does not divide by a canvas that has not been laid out", () => {
+    const stored = { x: 50, y: 5 };
+    const nothing = { left: 0, top: 0, width: 0, height: 0 };
+    expect(drawnPosition(stored, centredOn(0, 0), nothing)).toBe(stored);
   });
 });
 
