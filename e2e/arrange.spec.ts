@@ -279,6 +279,8 @@ test("rooms are moved and resized from the keyboard", async ({ page }) => {
     /column 6, row 4, 4 by 3\. Arrow keys move/,
   );
 
+  // Presses up to 800ms apart are one burst, and a loaded machine is slower.
+  await page.clock.setFixedTime(new Date());
   const status = page.locator("main [aria-live=polite]");
   await page.keyboard.press("ArrowDown");
   await expect(status).toHaveText("The Conservatory, column 6, row 5, 4 by 3");
