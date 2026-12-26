@@ -573,9 +573,10 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         by === "key" ? `place:${id}` : null,
         () => {
           const now = Date.now();
-          const last = lastMoveLoggedAt.get(id) ?? 0;
+          const loggedAt = resized ? lastUpdateLoggedAt : lastMoveLoggedAt;
+          const last = loggedAt.get(id) ?? 0;
           const shouldLog = now - last >= MOVE_LOG_THROTTLE_MS;
-          if (shouldLog) lastMoveLoggedAt.set(id, now);
+          if (shouldLog) loggedAt.set(id, now);
 
           const { x, y, w, h } = position;
           set((state) => ({
@@ -591,7 +592,12 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
             activity: shouldLog
               ? withActivity(
                   state.activity,
-                  makeActivity("moved", "room", id, room.name),
+                  makeActivity(
+                    resized ? "updated" : "moved",
+                    "room",
+                    id,
+                    room.name,
+                  ),
                 )
               : state.activity,
           }));

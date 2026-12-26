@@ -273,4 +273,17 @@ describe("placeRoom", () => {
     store().placeRoom(room.id, spot(0, 0), "drag");
     expect(moves()).toBe(2);
   });
+
+  it("logs a resize as an edit, not as a move", () => {
+    vi.useFakeTimers({ now: 3_000_000 });
+    const room = addRoom(0, 0);
+    store().placeRoom(room.id, spot(1, 0), "key");
+    store().placeRoom(room.id, spot(1, 0, 3), "key");
+    store().placeRoom(room.id, spot(1, 0, 4), "key");
+    expect(store().activity.map(({ kind }) => kind)).toEqual([
+      "updated",
+      "moved",
+      "created",
+    ]);
+  });
 });
