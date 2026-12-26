@@ -497,7 +497,6 @@ test.describe("scrolling while a room is carried", () => {
   test("the landing spot follows the wheel, and is where the room goes", async ({
     page,
     browserName,
-    isMobile,
   }) => {
     await openPalace(page, "./palace/");
     await startArranging(page);
@@ -505,8 +504,10 @@ test.describe("scrolling while a room is carried", () => {
     await expect.poll(() => shownLanding(page)).toEqual({ x: 5, y: 4 });
 
     // To the end of the plan, where every spot under the pointer is free.
-    if (browserName === "webkit" && isMobile) {
-      // Playwright has no wheel there. A second hand's scroll is all the same.
+    if (browserName === "webkit") {
+      // On Linux a wheel stops after some 40px once a pressed button has moved,
+      // on a page with none of this code as well, and an emulated phone has no
+      // wheel at all. To the plan, a second hand's scroll is all the same.
       await page
         .locator(".palace-floor")
         .evaluate((floor) => floor.parentElement!.scrollBy(0, 2000));
