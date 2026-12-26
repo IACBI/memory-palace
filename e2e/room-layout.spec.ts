@@ -166,6 +166,27 @@ test("a card held inside the canvas is dropped where it was let go", async ({
   expect(Math.round((await card.boundingBox())!.x - from.x)).toBe(40);
 });
 
+test("text that was selected before is not dragged in a card's place", async ({
+  page,
+}) => {
+  await openRoom(page, NAMES.short, [{ x: 50, y: 50 }]);
+  await page.evaluate(() => getSelection()!.selectAllChildren(document.body));
+
+  const card = page.getByRole("button", { name: /^Card 0/ });
+  const from = (await card.boundingBox())!;
+  // On its title: a browser drags selected text only when text is pressed.
+  const title = (await card.getByText("Card 0").boundingBox())!;
+  const start = { x: title.x + 10, y: title.y + title.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 60, start.y + 80, { steps: 8 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => Math.round((await card.boundingBox())!.y - from.y))
+    .toBe(80);
+  expect(Math.round((await card.boundingBox())!.x - from.x)).toBe(60);
+});
+
 test("the first arrow press moves a card held inside the canvas", async ({
   page,
 }) => {

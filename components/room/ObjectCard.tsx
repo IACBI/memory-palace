@@ -214,6 +214,9 @@ export function ObjectCard({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
+      // A press on selected text drags that text instead of the card, and the
+      // pointer's own events stop.
+      onDragStart={(e) => e.preventDefault()}
       onKeyDown={onKeyDown}
       data-object-id={object.id}
       onClick={() => {
