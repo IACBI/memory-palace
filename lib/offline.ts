@@ -1,3 +1,5 @@
+import { isOutdatedWorker } from "@/lib/outdated-tabs";
+
 /**
  * Asks the offline worker to finish caching the app.
  *
@@ -14,7 +16,10 @@ export function warmOfflineCache(): void {
 
   // `ready` never settles when nothing was registered, which is the right
   // outcome: there is no cache to warm.
-  void navigator.serviceWorker.ready.then((registration) =>
-    registration.active?.postMessage({ type: "WARM", assets }),
-  );
+  void navigator.serviceWorker.ready.then(({ active }) => {
+    // On its way out, and it cannot leave while it is busy. The page asks again
+    // once its own worker has taken over.
+    if (isOutdatedWorker(active)) return;
+    active?.postMessage({ type: "WARM", assets });
+  });
 }

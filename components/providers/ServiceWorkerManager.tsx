@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
+import { warmOfflineCache } from "@/lib/offline";
+import {
+  isOutdatedWorker,
+  stopWaitingForOutdatedTabs,
+  WORKER_SCOPE,
+  WORKER_URL,
+} from "@/lib/outdated-tabs";
 import { useToastStore } from "@/lib/toast-store";
-
-const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
 
 /**
  * Registers the offline worker and offers the reader an update when one lands.
@@ -12,6 +16,9 @@ const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
  * The new worker is never activated behind the reader's back. It installs,
  * waits, and takes over only when they accept — a swap mid-session can leave a
  * page running code that no longer matches the chunks it will ask for next.
+ *
+ * Except once: a worker replacing a build that saves without checking for other
+ * tabs' work takes over by itself. See `lib/outdated-tabs.ts`.
  */
 export function ServiceWorkerManager() {
   useEffect(() => {
@@ -24,10 +31,14 @@ export function ServiceWorkerManager() {
     let accepted = false;
     let promptId: string | null = null;
 
+    const dismissPrompt = () => {
+      if (promptId) useToastStore.getState().dismissToast(promptId);
+      promptId = null;
+    };
+
     const ask = (message: string, onReload: () => void) => {
-      const { addToast, dismissToast } = useToastStore.getState();
-      if (promptId) dismissToast(promptId);
-      promptId = addToast({
+      dismissPrompt();
+      promptId = useToastStore.getState().addToast({
         message,
         duration: Infinity,
         action: { label: "Reload", onClick: onReload },
@@ -53,6 +64,14 @@ export function ServiceWorkerManager() {
         window.location.reload();
         return;
       }
+      // This page's own build: it is already running the code it would reload
+      // for. Only the cache is new, and the page warmed the one before it.
+      const { controller } = navigator.serviceWorker;
+      if (controller?.scriptURL === new URL(WORKER_URL, location.href).href) {
+        dismissPrompt();
+        warmOfflineCache();
+        return;
+      }
       // Accepted in another tab. This one still runs the old code, whose files
       // are gone from the cache, but it may have a half-filled form open.
       ask("Memory Palace was updated in another tab.", () =>
@@ -64,27 +83,45 @@ export function ServiceWorkerManager() {
       onControllerChange,
     );
 
+    const onMessage = (event: MessageEvent) => {
+      if (event.data === "DO_YOU_CHECK") event.ports[0]?.postMessage(true);
+      if (event.data === "OUTDATED_TABS_RELOADED") stopWaitingForOutdatedTabs();
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+
     navigator.serviceWorker
-      .register(`${BASE_PATH}/sw.js?v=${BUILD_ID}`, {
-        scope: `${BASE_PATH}/`,
+      .register(WORKER_URL, {
+        scope: WORKER_SCOPE,
         // Never let the HTTP cache answer for the worker script itself.
         updateViaCache: "none",
       })
       .then((registration) => {
         if (cancelled) return;
 
+        // Nothing to update on a first visit, and nothing to ask when the
+        // worker being replaced is one that has to go.
+        const needsConsent = () =>
+          registration.active !== null &&
+          !isOutdatedWorker(registration.active);
+
         // Already waiting when this tab opened.
-        if (registration.waiting && navigator.serviceWorker.controller) {
+        if (
+          registration.waiting &&
+          needsConsent() &&
+          navigator.serviceWorker.controller
+        ) {
           promptToUpdate(registration.waiting);
         }
 
         registration.addEventListener("updatefound", () => {
           const installing = registration.installing;
           if (!installing) return;
+          // Decided here rather than once it has installed: by then a first
+          // worker can already be in control, and pass for an update.
+          const isUpdate = needsConsent();
           installing.addEventListener("statechange", () => {
-            // A worker that reaches `installed` with no controller is the very
-            // first one; there is nothing to update from and nothing to say.
             if (
+              isUpdate &&
               installing.state === "installed" &&
               navigator.serviceWorker.controller
             ) {
@@ -96,6 +133,7 @@ export function ServiceWorkerManager() {
       .catch(() => {
         // Offline support is an enhancement; a browser that refuses the
         // registration still gets a fully working app.
+        stopWaitingForOutdatedTabs();
       });
 
     return () => {
@@ -104,6 +142,7 @@ export function ServiceWorkerManager() {
         "controllerchange",
         onControllerChange,
       );
+      navigator.serviceWorker.removeEventListener("message", onMessage);
     };
   }, []);
 
