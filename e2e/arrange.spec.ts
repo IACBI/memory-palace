@@ -223,6 +223,26 @@ test("Escape puts a carried room back, then leaves the mode", async ({
   expect(await savedPosition(page, "The Conservatory")).toEqual(CONSERVATORY);
 });
 
+test("in full screen, too, Escape is about the carried room first", async ({
+  page,
+}) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  await page.keyboard.press("f");
+  const immersive = page.locator("html[data-immersive]");
+  await expect(immersive).toBeAttached();
+  await waitForAnimations(page);
+
+  await carry(page, "The Conservatory", [0, 2]);
+  await expect(page.locator("[data-landing]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-landing]")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(immersive).toBeAttached();
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  expect(await savedPosition(page, "The Conservatory")).toEqual(CONSERVATORY);
+});
+
 test("Escape in the very moment a room is lifted is about that room", async ({
   page,
 }) => {

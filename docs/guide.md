@@ -114,7 +114,8 @@ app keeps its data apart from Safari, so it opens as if for the first time. To
 take your palace with you, export it in Safari and import it in the app.
 
 When a new version is ready, the app offers to reload. It does not update while
-you are working.
+you are working. There is one exception: a tab left open since before the app
+could protect newer work from older tabs is reloaded once, without asking.
 
 ## When something goes wrong
 

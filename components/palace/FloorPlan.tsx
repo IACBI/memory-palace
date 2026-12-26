@@ -128,11 +128,13 @@ export function FloorPlan({
     stopArranging();
   };
 
-  // The first Escape puts a carried room back. One entry for both, because a
-  // second for the drag would be missing until the drag had been rendered.
+  // The first Escape puts a carried room back. Asked here as well as below,
+  // because the entry for the drag is missing until the drag has been rendered.
   useDismissable(arranging, () => {
     if (!cancelDrag()) finish();
   });
+  // On top of full screen, which may have been entered while arranging.
+  useDismissable(drag !== null, cancelDrag);
 
   const surfaceOf = (roomId: string) =>
     floorRef.current?.querySelector<HTMLElement>(

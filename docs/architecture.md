@@ -152,7 +152,9 @@ name has to be the same in both files.
 
 The reload has a price, paid once: whatever an old tab held only in memory is
 gone. That is a half-filled dialog, its undo history, a change it could not save
-because storage was full, and a version it was still offering back.
+because storage was full, and a version it was still offering back. The old
+offline copy goes too, so on a slow line the app cannot open offline for the few
+seconds until the new one is stored.
 
 An old tab can still overwrite newer work if:
 
