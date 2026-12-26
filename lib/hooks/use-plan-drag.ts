@@ -86,15 +86,19 @@ export function usePlanDrag({
     const onTouchMove = (event: TouchEvent) => {
       if (press.current?.lifted) event.preventDefault();
     };
-    // Holding a finger still is also how a phone opens its own menu.
-    const onContextMenu = (event: Event) => {
+    // Holding a finger still is also how a phone opens its own menu. And a
+    // press on selected text drags that text instead, and the pointer's own
+    // events stop: in Safari even the one that would have ended this drag.
+    const onNativeGesture = (event: Event) => {
       if (press.current) event.preventDefault();
     };
     element.addEventListener("touchmove", onTouchMove, { passive: false });
-    element.addEventListener("contextmenu", onContextMenu);
+    element.addEventListener("contextmenu", onNativeGesture);
+    element.addEventListener("dragstart", onNativeGesture);
     return () => {
       element.removeEventListener("touchmove", onTouchMove);
-      element.removeEventListener("contextmenu", onContextMenu);
+      element.removeEventListener("contextmenu", onNativeGesture);
+      element.removeEventListener("dragstart", onNativeGesture);
       cancelDrag();
     };
   }, [active, floor, cancelDrag]);

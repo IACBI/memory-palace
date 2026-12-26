@@ -17,6 +17,7 @@ import {
   nextSpot,
   type Direction,
 } from "@/lib/layout";
+import { cn } from "@/lib/cn";
 import { usePalaceStore } from "@/lib/store";
 import type { KnowledgeObject, Room, RoomPosition } from "@/lib/types";
 
@@ -166,7 +167,10 @@ export function FloorPlan({
           // than reading with them.
           role={arranging ? "application" : undefined}
           aria-label={arranging ? "Floor plan, arranging rooms" : undefined}
-          className="palace-floor relative grid w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3"
+          className={cn(
+            "palace-floor relative grid w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3",
+            arranging && "select-none",
+          )}
           style={{
             gridTemplateColumns: `repeat(${GRID_COLS}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
