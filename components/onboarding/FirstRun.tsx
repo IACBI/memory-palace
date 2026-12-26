@@ -30,9 +30,11 @@ export function FirstRun() {
   if (!open) return null;
 
   return (
+    // Centred by the panel's own margins: `items-center` pushes whatever does not
+    // fit off both ends, and nothing scrolls back to the top one.
     <div
       ref={trapRef}
-      className="fixed inset-0 z-[var(--z-toast)] flex items-center justify-center overflow-y-auto bg-ground/95 px-5 py-10 backdrop-blur-sm"
+      className="fixed inset-0 z-[var(--z-toast)] flex overflow-y-auto bg-ground/95 px-5 py-10 backdrop-blur-sm"
     >
       <div
         ref={panelRef}
@@ -41,7 +43,7 @@ export function FirstRun() {
         aria-modal="true"
         aria-labelledby="first-run-title"
         aria-describedby="first-run-about"
-        className="motion-dialog-in w-full max-w-lg text-center focus-visible:outline-none!"
+        className="motion-dialog-in m-auto w-full max-w-lg text-center focus-visible:outline-none!"
       >
         {/* h2, not h1: the page behind already owns the document heading, and
             two h1s on one screen is a real navigation problem. */}

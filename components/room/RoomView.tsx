@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -95,6 +102,30 @@ function RoomCanvas({ roomId }: { roomId: string }) {
     () => (room ? allObjects.filter((o) => o.roomId === room.id) : []),
     [allObjects, room],
   );
+
+  /**
+   * Says where the reader has arrived. Next reads the page's title out as the
+   * route changes, which is before the room is known unless it was already
+   * fetched: that said "Room", or nothing at all.
+   *
+   * After a moment, because text a live region is born with is not announced.
+   */
+  const arrival = room
+    ? `${room.name}, ${objects.length} ${objects.length === 1 ? "object" : "objects"}.`
+    : "";
+  const arrivalRef = useRef(arrival);
+  useEffect(() => {
+    arrivalRef.current = arrival;
+  });
+  const arrived = room !== undefined;
+  useEffect(() => {
+    if (!arrived) return;
+    const timer = setTimeout(
+      () => setAnnouncement((current) => current || arrivalRef.current),
+      150,
+    );
+    return () => clearTimeout(timer);
+  }, [arrived]);
 
   const objectsById = useMemo(
     () => new Map(objects.map((object) => [object.id, object])),
@@ -417,7 +448,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
         </div>
       </div>
 
-      {/* Announces link progress to a screen reader without moving focus. */}
+      {/* Tells a screen reader what changed, without moving focus. */}
       <span aria-live="polite" className="sr-only">
         {announcement}
       </span>

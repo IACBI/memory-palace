@@ -5,6 +5,7 @@ import {
   openFirstObject,
   openFirstRoom,
   openPalace,
+  waitForAnimations,
 } from "./helpers";
 
 /**
@@ -57,6 +58,9 @@ function focusIsIn(page: Page, dialog: string | RegExp) {
     .getByRole("dialog", { name: dialog })
     .evaluate((panel) => panel.contains(document.activeElement));
 }
+
+/** The room's own live region, which is not a toast. */
+const spoken = (page: Page) => page.locator("main span[aria-live=polite]");
 
 test.describe("the outline of each page", () => {
   const PAGES: [string, string, (string | RegExp)[]][] = [
@@ -178,21 +182,18 @@ test.describe("the outline of each page", () => {
 
 test("arriving in a room says which one", async ({ page }) => {
   await openPalace(page, "./palace/");
-  const arrival = page.locator("next-route-announcer [role=alert]");
-  // Next reads the title out as the route changes, and only a room it has
-  // already fetched is on the page, with its name, by then.
-  await page.waitForLoadState("networkidle");
   await page.getByRole("link", { name: "Open The Study" }).click();
-  await expect(arrival).toHaveText("The Study · Memory Palace");
+  await expect(spoken(page)).toHaveText("The Study, 4 objects.");
+  await expect(page).toHaveTitle("The Study · Memory Palace");
 
   // Only the query string changes from one room to the next.
   await page.getByRole("button", { name: /^Search the palace/ }).click();
   await page.getByRole("combobox", { name: "Search" }).fill("laboratory");
   await page.getByRole("option", { name: /^The Laboratory/ }).click();
-  await expect(arrival).toHaveText("The Laboratory · Memory Palace");
+  await expect(spoken(page)).toHaveText("The Laboratory, 3 objects.");
+  await expect(page).toHaveTitle("The Laboratory · Memory Palace");
 
   await page.getByRole("link", { name: "Palace", exact: true }).last().click();
-  await expect(arrival).toHaveText("The Palace · Memory Palace");
   await expect(page).toHaveTitle("The Palace · Memory Palace");
 });
 
@@ -438,10 +439,19 @@ test.describe("dialogs", () => {
   });
 });
 
-test.describe("what is said aloud", () => {
-  /** The room's own live region, which is not a toast. */
-  const spoken = (page: Page) => page.locator("main span[aria-live=polite]");
+test("the welcome can be scrolled to its start on a phone held sideways", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto("./");
+  const title = page.getByRole("heading", { name: /^Welcome to your/ });
+  await expect(title).toBeVisible();
+  await waitForAnimations(page);
+  await title.scrollIntoViewIfNeeded();
+  await expect(title).toBeInViewport({ ratio: 1 });
+});
 
+test.describe("what is said aloud", () => {
   test("moving a card with the arrow keys says where it is", async ({
     page,
   }) => {
