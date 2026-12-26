@@ -56,6 +56,38 @@ function cellSize(page: Page) {
   });
 }
 
+/** Where to take hold of a room, scrolled to first if the window ends before it. */
+async function gripOf(
+  page: Page,
+  name: string,
+  grip: "room" | "corner" = "room",
+) {
+  const room = movable(page, name);
+  const find = async () => {
+    const box = (await room.boundingBox())!;
+    return grip === "room"
+      ? { x: box.x + 40, y: box.y + 30 }
+      : { x: box.x + box.width - 12, y: box.y + box.height - 12 };
+  };
+  if ((await find()).x > page.viewportSize()!.width - 12) {
+    await room.evaluate((el) =>
+      el.scrollIntoView({ block: "nearest", inline: "center" }),
+    );
+  }
+  return find();
+}
+
+/**
+ * Takes the pointer to the bottom of the window, ahead of a drag that goes there.
+ *
+ * Playwright's Firefox opens with 48px more toolbar than it made room for, and
+ * puts that right only when a move first aims below the part that fits. That
+ * move itself stops short, which here would be short of the edge that scrolls.
+ */
+async function reachBottom(page: Page) {
+  await page.mouse.move(10, page.viewportSize()!.height - 2);
+}
+
 /** Presses a room, or its corner, and carries it by whole cells. */
 async function carry(
   page: Page,
@@ -63,12 +95,8 @@ async function carry(
   by: [columns: number, rows: number],
   grip: "room" | "corner" = "room",
 ) {
-  const box = (await movable(page, name).boundingBox())!;
+  const from = await gripOf(page, name, grip);
   const cell = await cellSize(page);
-  const from =
-    grip === "room"
-      ? { x: box.x + 40, y: box.y + 30 }
-      : { x: box.x + box.width - 12, y: box.y + box.height - 12 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + by[0] * cell.x, from.y + by[1] * cell.y, {
@@ -111,6 +139,18 @@ test("the corner resizes a room, down to two cells", async ({ page }) => {
   await expectSaved(page, "The Conservatory", { ...CONSERVATORY, w: 2, h: 2 });
 });
 
+test("text that was selected before is not dragged in a room's place", async ({
+  page,
+}) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  await page.evaluate(() => getSelection()!.selectAllChildren(document.body));
+  await carry(page, "The Conservatory", [0, 2]);
+  await expect(page.locator("[data-landing]")).toBeVisible();
+  await page.mouse.up();
+  await expectSaved(page, "The Conservatory", { ...CONSERVATORY, y: 5 });
+});
+
 test("a room is never dropped onto another", async ({ page }) => {
   await openPalace(page, "./palace/");
   await startArranging(page);
@@ -140,12 +180,13 @@ test("the plan grows under a room dragged past its last row", async ({
   await openPalace(page, "./palace/");
   await startArranging(page);
 
-  const box = (await movable(page, "The Gallery").boundingBox())!;
-  await page.mouse.move(box.x + 40, box.y + 30);
+  await reachBottom(page);
+  const from = await gripOf(page, "The Gallery");
+  await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   // Held at the bottom edge, the plan scrolls on its own.
   const bottom = page.viewportSize()!.height - 8;
-  await page.mouse.move(box.x + 40, bottom, { steps: 10 });
+  await page.mouse.move(from.x, bottom, { steps: 10 });
   await expect
     .poll(() =>
       page
@@ -158,7 +199,8 @@ test("the plan grows under a room dragged past its last row", async ({
   await expect
     .poll(async () => (await savedPosition(page, "The Gallery")).y)
     .toBeGreaterThanOrEqual(8);
-  await expect(movable(page, "The Gallery")).toBeInViewport();
+  // Let go with most of it below the window, so the plan has to follow it.
+  await expect(movable(page, "The Gallery")).toBeInViewport({ ratio: 0.9 });
 });
 
 test("Escape puts a carried room back, then leaves the mode", async ({
@@ -178,6 +220,36 @@ test("Escape puts a carried room back, then leaves the mode", async ({
 
   await page.keyboard.press("Escape");
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  expect(await savedPosition(page, "The Conservatory")).toEqual(CONSERVATORY);
+});
+
+test("Escape in the very moment a room is lifted is about that room", async ({
+  page,
+}) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  const from = await gripOf(page, "The Conservatory");
+  await page.evaluate(() => {
+    addEventListener("pointerdown", ({ pointerId, clientX, clientY }) => {
+      // Both in one task, which leaves no time to draw the room as carried.
+      setTimeout(() => {
+        const move = { pointerId, clientX, clientY: clientY + 30 };
+        dispatchEvent(new PointerEvent("pointermove", move));
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+        document.documentElement.dataset.escaped = "";
+      });
+    });
+  });
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await expect(page.locator("html[data-escaped]")).toBeAttached();
+  await page.mouse.up();
+
+  await waitForAnimations(page);
+  await expect(page.locator("[data-landing]")).toHaveCount(0);
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   expect(await savedPosition(page, "The Conservatory")).toEqual(CONSERVATORY);
 });
 
@@ -207,6 +279,8 @@ test("rooms are moved and resized from the keyboard", async ({ page }) => {
     /column 6, row 4, 4 by 3\. Arrow keys move/,
   );
 
+  // Presses up to 800ms apart are one burst, and a loaded machine is slower.
+  await page.clock.setFixedTime(new Date());
   const status = page.locator("main [aria-live=polite]");
   await page.keyboard.press("ArrowDown");
   await expect(status).toHaveText("The Conservatory, column 6, row 5, 4 by 3");
@@ -345,6 +419,7 @@ test.describe("scrolling while a room is carried", () => {
   }) => {
     await openPalace(page, "./palace/");
     await startArranging(page);
+    await reachBottom(page);
     const box = (await movable(page, "The Study").boundingBox())!;
     await page.mouse.move(box.x + 40, box.y + 30);
     await page.mouse.down();
@@ -387,6 +462,7 @@ test.describe("scrolling while a room is carried", () => {
   }) => {
     await openPalace(page, "./palace/");
     await startArranging(page);
+    await reachBottom(page);
     const box = (await movable(page, "The Archive").boundingBox())!;
     const y = box.y + box.height - 12;
     expect(y).toBeGreaterThan(720 - 56);
@@ -400,6 +476,8 @@ test.describe("scrolling while a room is carried", () => {
 
   test("the landing spot follows the wheel, and is where the room goes", async ({
     page,
+    browserName,
+    isMobile,
   }) => {
     await openPalace(page, "./palace/");
     await startArranging(page);
@@ -407,7 +485,12 @@ test.describe("scrolling while a room is carried", () => {
     await expect.poll(() => shownLanding(page)).toEqual({ x: 5, y: 4 });
 
     // To the end of the plan, where every spot under the pointer is free.
-    await page.mouse.wheel(0, 2000);
+    if (browserName === "webkit" && isMobile) {
+      // Playwright has no wheel there. A second hand's scroll is all the same.
+      await page
+        .locator(".palace-floor")
+        .evaluate((floor) => floor.parentElement!.scrollBy(0, 2000));
+    } else await page.mouse.wheel(0, 2000);
     await expect
       .poll(async () => (await shownLanding(page)).y)
       .toBeGreaterThan(7);
@@ -609,10 +692,14 @@ test.describe("the header", () => {
     await openPalace(page, "./palace/");
     await expectSaved(page, "The Study", { x: 0, y: 0, w: 5, h: 5 });
     await page.addInitScript(() => {
+      // Large enough for the title to take a second line, and there as soon as
+      // the document is: set any later, it would be what moves the plan.
+      new MutationObserver(() =>
+        document.documentElement?.style.setProperty("font-size", "20px"),
+      ).observe(document, { childList: true });
+
       const tops = ((window as unknown as { tops: number[] }).tops = []);
       const look = () => {
-        // Large enough for the title to take a second line.
-        document.documentElement?.style.setProperty("font-size", "20px");
         const floor = document.querySelector(".palace-floor");
         const header = document.getElementById("palace-header");
         if (floor && header) {
@@ -709,101 +796,185 @@ test.describe("on a phone", () => {
     }
   });
 
-  test("a swipe over a room scrolls the plan and moves nothing", async ({
-    page,
-  }) => {
+  test.describe("under real touches", () => {
+    test.skip(
+      ({ browserName }) => browserName !== "chromium",
+      "Playwright can send a finger's moves to Chromium only",
+    );
+
+    test("a swipe over a room scrolls the plan and moves nothing", async ({
+      page,
+    }) => {
+      await openPalace(page, "./palace/");
+      await startArranging(page);
+      const touch = await finger(page);
+      await touch.down(250, 400);
+      await touch.by(-180, 0);
+      await expect.poll(() => scrolled(page)).toBeGreaterThan(80);
+      await touch.up();
+      await expect(page.locator("[data-landing]")).toHaveCount(0);
+      expect(await savedPosition(page, "The Study")).toEqual({
+        x: 0,
+        y: 0,
+        w: 5,
+        h: 5,
+      });
+    });
+
+    test("a held room follows the finger, and a cancelled one goes back", async ({
+      page,
+    }) => {
+      await openPalace(page, "./palace/");
+      await startArranging(page);
+      const room = movable(page, "The Conservatory");
+      await room.evaluate((el) => el.scrollIntoView({ inline: "center" }));
+      const cell = await cellSize(page);
+      const touch = await finger(page);
+      const landing = page.locator("[data-landing]");
+
+      const box = (await room.boundingBox())!;
+      const start = await scrolled(page);
+      await touch.down(box.x + 100, box.y + 40);
+      await expect(landing).toBeVisible();
+      await touch.by(0, 2 * cell.y);
+      await touch.cancel();
+      await expect(landing).toHaveCount(0);
+      expect(Math.abs((await room.boundingBox())!.y - box.y)).toBeLessThan(1);
+
+      await touch.down(box.x + 100, box.y + 40);
+      await expect(landing).toBeVisible();
+      await touch.by(0, 2 * cell.y);
+      expect(await scrolled(page)).toBe(start);
+      await touch.up();
+      await expectSaved(page, "The Conservatory", { ...CONSERVATORY, y: 5 });
+    });
+
+    test("a second finger does not pick up another room", async ({ page }) => {
+      await openPalace(page, "./palace/");
+      await startArranging(page);
+      const cdp = await page.context().newCDPSession(page);
+      const send = (type: "touchStart" | "touchMove", y: number, both = true) =>
+        cdp.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: [
+            { x: 80, y, id: 0 },
+            ...(both ? [{ x: 150, y: 640, id: 1 }] : []),
+          ],
+        });
+      // The first on The Study, the second on The Archive.
+      await send("touchStart", 300, false);
+      await expect(page.locator("[data-landing]")).toBeVisible();
+      await send("touchStart", 300);
+      await page.waitForTimeout(400);
+      await send("touchMove", 330);
+      await expect(page.locator("[data-landing]")).toHaveCount(1);
+      expect(await shownLanding(page)).toEqual({ x: 0, y: 0 });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await expect(page.locator("[data-landing]")).toHaveCount(0);
+      expect(await savedPosition(page, "The Archive")).toMatchObject({
+        x: 0,
+        y: 5,
+      });
+    });
+
+    test("the corner resizes without holding", async ({ page }) => {
+      await openPalace(page, "./palace/");
+      await startArranging(page);
+      const room = movable(page, "The Conservatory");
+      await room.evaluate((el) => el.scrollIntoView({ inline: "center" }));
+      const cell = await cellSize(page);
+      const box = (await room.boundingBox())!;
+
+      const touch = await finger(page);
+      // At the far side of the 44px target from the corner itself.
+      await touch.down(box.x + box.width - 40, box.y + box.height - 40);
+      await touch.by(-cell.x, cell.y);
+      await touch.up();
+      await expectSaved(page, "The Conservatory", {
+        ...CONSERVATORY,
+        w: 3,
+        h: 4,
+      });
+    });
+  });
+
+  test("a finger has to hold a room to carry it", async ({ page }) => {
+    // The page's half of the tests above, in every browser: events made by hand
+    // leave out only what the browser would do with the touch itself.
+    await page.addInitScript(() => {
+      addEventListener("pointermove", (event) => {
+        if (event.isTrusted) {
+          document.documentElement.dataset.pointer = `${event.pointerId}`;
+        }
+      });
+    });
     await openPalace(page, "./palace/");
     await startArranging(page);
-    const touch = await finger(page);
-    await touch.down(250, 400);
-    await touch.by(-180, 0);
-    await expect.poll(() => scrolled(page)).toBeGreaterThan(80);
-    await touch.up();
-    await expect(page.locator("[data-landing]")).toHaveCount(0);
-    expect(await savedPosition(page, "The Study")).toEqual({
+    const from = await gripOf(page, "The Conservatory");
+    const cell = await cellSize(page);
+    const landing = page.locator("[data-landing]");
+    // A pointer can be captured only if the browser knows it, so the finger
+    // goes by the mouse's number.
+    await page.mouse.move(from.x, from.y);
+    const send = (type: string, dy = 0, name = "The Conservatory") =>
+      sendAll([type], dy, name);
+    /** All at once. Says whether the last was left for the browser to act on. */
+    const sendAll = (types: string[], dy = 0, name = "The Conservatory") =>
+      movable(page, name).evaluate(
+        (el, { types, x, y, dy, other }) => {
+          const known = Number(document.documentElement.dataset.pointer);
+          return types
+            .map((type) =>
+              el.dispatchEvent(
+                type === "touchmove"
+                  ? new Event(type, { bubbles: true, cancelable: true })
+                  : new PointerEvent(type, {
+                      bubbles: true,
+                      cancelable: true,
+                      pointerType: "touch",
+                      pointerId: other ? known + 50 : known,
+                      clientX: x,
+                      clientY: type === "pointerdown" ? y : y + dy,
+                    }),
+              ),
+            )
+            .at(-1);
+        },
+        { types, ...from, dy, other: name !== "The Conservatory" },
+      );
+
+    // Off before the hold is up: a swipe, left to the browser to scroll with.
+    expect(await sendAll(["pointerdown", "pointermove", "touchmove"], 20)).toBe(
+      true,
+    );
+    await page.waitForTimeout(500);
+    await expect(landing).toHaveCount(0);
+    await send("pointerup", 20);
+
+    for (const [ending, position] of [
+      ["pointercancel", CONSERVATORY],
+      ["pointerup", { ...CONSERVATORY, y: 5 }],
+    ] as const) {
+      await send("pointerdown");
+      await expect(landing).toBeVisible();
+      // From here on the touch is the plan's, and a second one is nobody's.
+      expect(await send("touchmove")).toBe(false);
+      await send("pointerdown", 0, "The Study");
+      await send("pointermove", 2 * cell.y);
+      await expect
+        .poll(() => shownLanding(page))
+        .toEqual({ x: CONSERVATORY.x, y: 5 });
+      await expect(landing).toHaveCount(1);
+      await send(ending, 2 * cell.y);
+      await expect(landing).toHaveCount(0);
+      await expectSaved(page, "The Conservatory", position);
+    }
+    expect(await savedPosition(page, "The Study")).toMatchObject({
       x: 0,
       y: 0,
-      w: 5,
-      h: 5,
-    });
-  });
-
-  test("a held room follows the finger, and a cancelled one goes back", async ({
-    page,
-  }) => {
-    await openPalace(page, "./palace/");
-    await startArranging(page);
-    const room = movable(page, "The Conservatory");
-    await room.evaluate((el) => el.scrollIntoView({ inline: "center" }));
-    const cell = await cellSize(page);
-    const touch = await finger(page);
-    const landing = page.locator("[data-landing]");
-
-    const box = (await room.boundingBox())!;
-    const start = await scrolled(page);
-    await touch.down(box.x + 100, box.y + 40);
-    await expect(landing).toBeVisible();
-    await touch.by(0, 2 * cell.y);
-    await touch.cancel();
-    await expect(landing).toHaveCount(0);
-    expect(Math.abs((await room.boundingBox())!.y - box.y)).toBeLessThan(1);
-
-    await touch.down(box.x + 100, box.y + 40);
-    await expect(landing).toBeVisible();
-    await touch.by(0, 2 * cell.y);
-    expect(await scrolled(page)).toBe(start);
-    await touch.up();
-    await expectSaved(page, "The Conservatory", { ...CONSERVATORY, y: 5 });
-  });
-
-  test("a second finger does not pick up another room", async ({ page }) => {
-    await openPalace(page, "./palace/");
-    await startArranging(page);
-    const cdp = await page.context().newCDPSession(page);
-    const send = (type: "touchStart" | "touchMove", y: number, both = true) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: [
-          { x: 80, y, id: 0 },
-          ...(both ? [{ x: 150, y: 640, id: 1 }] : []),
-        ],
-      });
-    // The first on The Study, the second on The Archive.
-    await send("touchStart", 300, false);
-    await expect(page.locator("[data-landing]")).toBeVisible();
-    await send("touchStart", 300);
-    await page.waitForTimeout(400);
-    await send("touchMove", 330);
-    await expect(page.locator("[data-landing]")).toHaveCount(1);
-    expect(await shownLanding(page)).toEqual({ x: 0, y: 0 });
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    await expect(page.locator("[data-landing]")).toHaveCount(0);
-    expect(await savedPosition(page, "The Archive")).toMatchObject({
-      x: 0,
-      y: 5,
-    });
-  });
-
-  test("the corner resizes without holding", async ({ page }) => {
-    await openPalace(page, "./palace/");
-    await startArranging(page);
-    const room = movable(page, "The Conservatory");
-    await room.evaluate((el) => el.scrollIntoView({ inline: "center" }));
-    const cell = await cellSize(page);
-    const box = (await room.boundingBox())!;
-
-    const touch = await finger(page);
-    // At the far side of the 44px target from the corner itself.
-    await touch.down(box.x + box.width - 40, box.y + box.height - 40);
-    await touch.by(-cell.x, cell.y);
-    await touch.up();
-    await expectSaved(page, "The Conservatory", {
-      ...CONSERVATORY,
-      w: 3,
-      h: 4,
     });
   });
 });

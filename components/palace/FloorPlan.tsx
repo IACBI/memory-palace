@@ -17,6 +17,7 @@ import {
   nextSpot,
   type Direction,
 } from "@/lib/layout";
+import { cn } from "@/lib/cn";
 import { usePalaceStore } from "@/lib/store";
 import type { KnowledgeObject, Room, RoomPosition } from "@/lib/types";
 
@@ -68,6 +69,8 @@ export function FloorPlan({
   const barRef = useRef<HTMLDivElement>(null);
   /** The room whose focus has to survive its link and its surface swapping. */
   const refocusRef = useRef<string | null>(null);
+  /** The room just moved, which may have gone past the edge of the window. */
+  const followRef = useRef<string | null>(null);
   const [status, setStatus] = useState("");
   const [wasArranging, setWasArranging] = useState(arranging);
   if (arranging !== wasArranging) {
@@ -87,8 +90,10 @@ export function FloorPlan({
     floor: floorRef,
     scroller: scrollerRef,
     onDrop: (room, landing) => {
-      if (placeRoom(room.id, landing, "drag")) sayPosition(room, landing);
-      else say(`That spot is taken now, so ${room.name} stays where it was`);
+      if (placeRoom(room.id, landing, "drag")) {
+        followRef.current = room.id;
+        sayPosition(room, landing);
+      } else say(`That spot is taken now, so ${room.name} stays where it was`);
     },
     onLost: (room) =>
       say(`${room.name} changed while you were moving it, so it was let go`),
@@ -102,6 +107,7 @@ export function FloorPlan({
       direction,
     );
     if (next && placeRoom(room.id, next, "key")) {
+      followRef.current = room.id;
       return sayPosition(room, next);
     }
     say(
@@ -122,20 +128,32 @@ export function FloorPlan({
     stopArranging();
   };
 
-  useDismissable(arranging, finish);
-  // Stacked on top while it lasts: the first Escape puts a carried room back.
-  useDismissable(drag !== null, cancelDrag);
+  // The first Escape puts a carried room back. One entry for both, because a
+  // second for the drag would be missing until the drag had been rendered.
+  useDismissable(arranging, () => {
+    if (!cancelDrag()) finish();
+  });
+
+  const surfaceOf = (roomId: string) =>
+    floorRef.current?.querySelector<HTMLElement>(
+      `[data-room-focus="${CSS.escape(roomId)}"]`,
+    );
 
   useEffect(() => {
     const roomId = startWith ?? refocusRef.current;
     refocusRef.current = null;
     if (!roomId) return;
-    const target = floorRef.current?.querySelector<HTMLElement>(
-      `[data-room-focus="${CSS.escape(roomId)}"]`,
-    );
+    const target = surfaceOf(roomId);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [arranging, startWith]);
+
+  useEffect(() => {
+    if (!followRef.current) return;
+    const target = surfaceOf(followRef.current);
+    followRef.current = null;
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [rooms]);
 
   // Covers leaving the page and losing the last room alike.
   useEffect(() => stopArranging, [stopArranging]);
@@ -166,7 +184,10 @@ export function FloorPlan({
           // than reading with them.
           role={arranging ? "application" : undefined}
           aria-label={arranging ? "Floor plan, arranging rooms" : undefined}
-          className="palace-floor relative grid w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3"
+          className={cn(
+            "palace-floor relative grid w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3",
+            arranging && "select-none",
+          )}
           style={{
             gridTemplateColumns: `repeat(${GRID_COLS}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
