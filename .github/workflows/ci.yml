@@ -55,12 +55,53 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: End-to-end tests
-        run: npx playwright test
+        run: npx playwright test --project=server --project=export
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  # The same specs in the browsers most readers have instead, against the export
+  # alone. A job of its own so that it runs beside the gates, not after them.
+  browsers:
+    name: Firefox, WebKit and phones
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-matrix-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # Run on a cache hit too: the system libraries WebKit needs are not in it.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps firefox webkit chromium
+
+      - name: Test in each browser
+        run: npm run test:browsers -- --workers=2
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-browsers
           path: playwright-report/
           retention-days: 7
