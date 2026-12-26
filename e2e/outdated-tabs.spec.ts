@@ -3,6 +3,12 @@ import { objectCards, openFirstRoom, openPalace } from "./helpers";
 
 const STORAGE_KEY = "memory-palace-data:v1";
 
+/**
+ * For what waits on a worker. It installs only once it has the start page and
+ * all of its code, which outlasts five seconds on a loaded machine.
+ */
+const INSTALLED = { timeout: 20_000 };
+
 const stored = (page: Page) =>
   page.evaluate((key) => window.localStorage.getItem(key) ?? "", STORAGE_KEY);
 
@@ -99,10 +105,15 @@ async function stopOldWorkerIfDebuggerHoldsIt(page: Page) {
   await devtools.send("ServiceWorker.enable");
 }
 
-/** Counts the documents a tab loads from now on. */
+/**
+ * Counts the documents a tab loads from now on. Not the blank one it is opened
+ * with, which Firefox may report only after `newPage` has returned.
+ */
 function countLoads(page: Page): () => number {
   let loads = 0;
-  page.on("domcontentloaded", () => (loads += 1));
+  page.on("domcontentloaded", () => {
+    if (page.url() !== "about:blank") loads += 1;
+  });
   return () => loads;
 }
 
@@ -111,10 +122,14 @@ test("a tab that saves without looking cannot erase newer work", async ({
   context,
   browserName,
 }) => {
+  // The new tab may itself wait half a minute for the old one to go.
+  test.setTimeout(120_000);
   await installAs(old, "an-old-build");
   await saveBlindly(old);
   await openPalace(old, "./palace/");
-  await expect.poll(() => controllerVersion(old)).toBe("an-old-build");
+  await expect
+    .poll(() => controllerVersion(old), INSTALLED)
+    .toBe("an-old-build");
   await openFirstRoom(old);
   await objectCards(old).first().click();
   const notes = old
@@ -131,7 +146,8 @@ test("a tab that saves without looking cannot erase newer work", async ({
   // Without a pause, so that the reload finds an edit that is not saved yet.
   const loads = countLoads(old);
   const typing = (async () => {
-    for (let i = 0; loads() === 0; i += 1) {
+    // `isClosed`, or a test that fails here would go on typing forever.
+    for (let i = 0; loads() === 0 && !old.isClosed(); i += 1) {
       await old.keyboard.type(String(i % 10)).catch(() => undefined);
     }
   })();
@@ -168,22 +184,26 @@ test("a tab that saves without looking cannot erase newer work", async ({
 test("between two builds that look first, nothing is swapped unasked", async ({
   page: old,
   context,
+  browserName,
 }) => {
   await installAs(old, "safe-older");
   await openPalace(old, "./palace/");
-  await expect.poll(() => controllerVersion(old)).toBe("safe-older");
+  await expect.poll(() => controllerVersion(old), INSTALLED).toBe("safe-older");
   const loads = countLoads(old);
 
   const page = await context.newPage();
   await page.goto("./palace/");
   const prompt = page.getByText("A new version of Memory Palace is ready.");
-  await expect(prompt).toBeVisible();
+  await expect(prompt).toBeVisible(INSTALLED);
   expect(await controllerVersion(page)).toBe("safe-older");
 
+  if (browserName === "chromium") await stopOldWorkerIfDebuggerHoldsIt(page);
   const reloaded = page.waitForEvent("domcontentloaded");
   await page.getByRole("button", { name: "Reload" }).click();
   await reloaded;
-  await expect.poll(() => controllerVersion(page)).toMatch(/^safe-(?!older)/);
+  await expect
+    .poll(() => controllerVersion(page), INSTALLED)
+    .toMatch(/^safe-(?!older)/);
   await expect(prompt).toBeHidden();
   expect(loads()).toBe(0);
 });
