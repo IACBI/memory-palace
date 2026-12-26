@@ -199,7 +199,8 @@ test("the plan grows under a room dragged past its last row", async ({
   await expect
     .poll(async () => (await savedPosition(page, "The Gallery")).y)
     .toBeGreaterThanOrEqual(8);
-  await expect(movable(page, "The Gallery")).toBeInViewport();
+  // Let go with most of it below the window, so the plan has to follow it.
+  await expect(movable(page, "The Gallery")).toBeInViewport({ ratio: 0.9 });
 });
 
 test("Escape puts a carried room back, then leaves the mode", async ({
@@ -219,6 +220,36 @@ test("Escape puts a carried room back, then leaves the mode", async ({
 
   await page.keyboard.press("Escape");
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  expect(await savedPosition(page, "The Conservatory")).toEqual(CONSERVATORY);
+});
+
+test("Escape in the very moment a room is lifted is about that room", async ({
+  page,
+}) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  const from = await gripOf(page, "The Conservatory");
+  await page.evaluate(() => {
+    addEventListener("pointerdown", ({ pointerId, clientX, clientY }) => {
+      // Both in one task, which leaves no time to draw the room as carried.
+      setTimeout(() => {
+        const move = { pointerId, clientX, clientY: clientY + 30 };
+        dispatchEvent(new PointerEvent("pointermove", move));
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+        document.documentElement.dataset.escaped = "";
+      });
+    });
+  });
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await expect(page.locator("html[data-escaped]")).toBeAttached();
+  await page.mouse.up();
+
+  await waitForAnimations(page);
+  await expect(page.locator("[data-landing]")).toHaveCount(0);
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   expect(await savedPosition(page, "The Conservatory")).toEqual(CONSERVATORY);
 });
 
@@ -659,10 +690,14 @@ test.describe("the header", () => {
     await openPalace(page, "./palace/");
     await expectSaved(page, "The Study", { x: 0, y: 0, w: 5, h: 5 });
     await page.addInitScript(() => {
+      // Large enough for the title to take a second line, and there as soon as
+      // the document is: set any later, it would be what moves the plan.
+      new MutationObserver(() =>
+        document.documentElement?.style.setProperty("font-size", "20px"),
+      ).observe(document, { childList: true });
+
       const tops = ((window as unknown as { tops: number[] }).tops = []);
       const look = () => {
-        // Large enough for the title to take a second line.
-        document.documentElement?.style.setProperty("font-size", "20px");
         const floor = document.querySelector(".palace-floor");
         const header = document.getElementById("palace-header");
         if (floor && header) {
@@ -883,29 +918,36 @@ test.describe("on a phone", () => {
     // goes by the mouse's number.
     await page.mouse.move(from.x, from.y);
     const send = (type: string, dy = 0, name = "The Conservatory") =>
+      sendAll([type], dy, name);
+    /** All at once. Says whether the last was left for the browser to act on. */
+    const sendAll = (types: string[], dy = 0, name = "The Conservatory") =>
       movable(page, name).evaluate(
-        (el, { type, x, y, other }) => {
+        (el, { types, x, y, dy, other }) => {
           const known = Number(document.documentElement.dataset.pointer);
-          return el.dispatchEvent(
-            type === "touchmove"
-              ? new Event(type, { bubbles: true, cancelable: true })
-              : new PointerEvent(type, {
-                  bubbles: true,
-                  cancelable: true,
-                  pointerType: "touch",
-                  pointerId: other ? known + 50 : known,
-                  clientX: x,
-                  clientY: y,
-                }),
-          );
+          return types
+            .map((type) =>
+              el.dispatchEvent(
+                type === "touchmove"
+                  ? new Event(type, { bubbles: true, cancelable: true })
+                  : new PointerEvent(type, {
+                      bubbles: true,
+                      cancelable: true,
+                      pointerType: "touch",
+                      pointerId: other ? known + 50 : known,
+                      clientX: x,
+                      clientY: type === "pointerdown" ? y : y + dy,
+                    }),
+              ),
+            )
+            .at(-1);
         },
-        { type, x: from.x, y: from.y + dy, other: name !== "The Conservatory" },
+        { types, ...from, dy, other: name !== "The Conservatory" },
       );
 
     // Off before the hold is up: a swipe, left to the browser to scroll with.
-    await send("pointerdown");
-    await send("pointermove", 20);
-    expect(await send("touchmove")).toBe(true);
+    expect(await sendAll(["pointerdown", "pointermove", "touchmove"], 20)).toBe(
+      true,
+    );
     await page.waitForTimeout(500);
     await expect(landing).toHaveCount(0);
     await send("pointerup", 20);
