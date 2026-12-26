@@ -11,6 +11,7 @@ import {
   type Room,
 } from "@/lib/types";
 import { normalizeSettings } from "@/lib/settings";
+import { isOnPlan } from "@/lib/layout";
 import { FALLBACK_ROOM_ICON, isRoomIconName } from "@/lib/icon-set";
 import {
   CorruptPalaceError,
@@ -437,7 +438,9 @@ export class LocalStorageAdapter implements StorageAdapter {
     }
 
     const data = validatePalaceData(parsed);
-    if (data) {
+    // Readable is not enough for a room: one off the grid cannot be arranged,
+    // and every later save would carry it along.
+    if (data?.rooms.every((room) => isOnPlan(room.position))) {
       // The damage has been repaired over there, and that copy may be the only
       // original left.
       this.followingCopy = null;

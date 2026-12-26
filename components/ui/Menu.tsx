@@ -27,6 +27,9 @@ export interface MenuItem {
  * The dropdown is portalled and placed from the trigger's position, because the
  * things that carry menus clip their contents: on a small floor-plan chamber
  * half of "Delete room" was cut off. It closes rather than follows a scroll.
+ *
+ * It shares the toasts' layer, where being the later of the two puts it on top:
+ * on a phone the notice of the last action would cover the next one.
  */
 
 /** `w-40`, and each item's height, needed before the menu has been laid out. */
@@ -150,11 +153,19 @@ export function Menu({
               aria-label={label}
               tabIndex={-1}
               // Tab leaves the menu from its trigger. From here it would leave from
-              // the end of the document, which is where a portal puts it.
+              // the end of the document, which is where a portal puts it. Any
+              // other character is a shortcut of the page's: what it opens has
+              // to find the trigger focused, to come back to.
               onKeyDown={(event) => {
-                if (event.key === "Tab") close();
+                const { key } = event;
+                if (key === "Tab" || (key.length === 1 && key !== " ")) close();
               }}
-              className="motion-menu-in fixed z-[var(--z-drawer)] w-40 overflow-hidden rounded-md border border-border-strong bg-surface shadow-overlay"
+              onBlur={(event) => {
+                const to = event.relatedTarget;
+                if (!to || event.currentTarget.contains(to)) return;
+                if (!rootRef.current?.contains(to)) setPlace(null);
+              }}
+              className="motion-menu-in fixed z-[var(--z-toast)] w-40 overflow-hidden rounded-md border border-border-strong bg-surface shadow-overlay"
               style={place}
             >
               {items.map((item, index) => (

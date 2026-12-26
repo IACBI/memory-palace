@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { Pencil, Trash2 } from "lucide-react";
+import { Move, Pencil, Trash2 } from "lucide-react";
 import type { KnowledgeObject, Room } from "@/lib/types";
 import { RoomIcon } from "@/components/RoomIcon";
+import {
+  ArrangeSurface,
+  type ArrangeControls,
+} from "@/components/palace/ArrangeSurface";
 import { Menu } from "@/components/ui/Menu";
+import { cn } from "@/lib/cn";
+import type { PlanDrag } from "@/lib/hooks/use-plan-drag";
 import { paletteColor, paletteTint, thresholdVars } from "@/lib/palette";
 
 /**
@@ -20,39 +26,65 @@ import { paletteColor, paletteTint, thresholdVars } from "@/lib/palette";
  * The whole chamber is a link, laid over the content rather than wrapping it:
  * the context menu is a sibling, because a menu button nested inside a link is
  * the `nested-interactive` defect axe flags and a real problem for anyone
- * navigating by keyboard.
+ * navigating by keyboard. While rooms are being arranged both give way to
+ * {@link ArrangeSurface}.
  */
 export function RoomChamber({
   room,
   objects,
   onEdit,
   onDelete,
+  onArrange,
+  arrange,
+  drag,
 }: {
   room: Room;
   objects: KnowledgeObject[];
   onEdit: () => void;
   onDelete: () => void;
+  onArrange: () => void;
+  /** Set while rooms are being arranged. */
+  arrange: ArrangeControls | null;
+  /** Set while this room is the one being dragged. */
+  drag: PlanDrag | null;
 }) {
   const color = paletteColor(room.palette);
+  const wash = paletteTint(room.palette, "wash");
+  // A resize shows as the size it will be; a move is carried by the pointer,
+  // on a transform, as object cards are.
+  const { x, y, w, h } = drag?.kind === "resize" ? drag.landing : room.position;
   const previews = objects.slice(0, 8);
 
   return (
     <div
-      className="threshold group relative flex flex-col overflow-hidden rounded-lg border border-border-hair p-3 transition-quiet hover:border-border-strong hover:shadow-raise sm:p-4"
+      className={cn(
+        "threshold group relative flex flex-col overflow-hidden rounded-lg border [container-type:size] border-border-hair p-3 transition-quiet hover:border-border-strong hover:shadow-raise sm:p-4",
+        drag && "z-[var(--z-sticky)] shadow-overlay",
+      )}
       style={
         {
-          gridColumn: `${room.position.x + 1} / span ${room.position.w}`,
-          gridRow: `${room.position.y + 1} / span ${room.position.h}`,
-          backgroundColor: paletteTint(room.palette, "wash"),
+          gridColumn: `${x + 1} / span ${w}`,
+          gridRow: `${y + 1} / span ${h}`,
+          // Carried over its neighbours, it has to hide what is under it.
+          background: drag
+            ? `linear-gradient(${wash}, ${wash}), var(--palace-surface)`
+            : wash,
+          transform:
+            drag?.kind === "move"
+              ? `translate(${drag.offset.x}px, ${drag.offset.y}px)`
+              : undefined,
           ...thresholdVars(room.palette),
         } as React.CSSProperties
       }
     >
-      <Link
-        href={`/room?r=${room.id}`}
-        className="absolute inset-0 z-0 rounded-lg focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-        aria-label={`Open ${room.name}`}
-      />
+      {arrange ? null : (
+        <Link
+          href={`/room?r=${room.id}`}
+          className="absolute inset-0 z-0 rounded-lg focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+          aria-label={`Open ${room.name}`}
+          data-room-focus={room.id}
+        />
+      )}
 
       {/* Where the objects sit inside the room, in miniature. */}
       <div className="pointer-events-none absolute inset-0" aria-hidden>
@@ -72,7 +104,7 @@ export function RoomChamber({
       {/* Non-interactive so clicks fall through to the link above. */}
       <div className="pointer-events-none relative z-[var(--z-raised)] flex h-full flex-col">
         <span
-          className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-md"
+          className="mb-2.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md [@container(max-height:6rem)]:mb-1 [@container(max-height:6rem)]:h-7 [@container(max-height:6rem)]:w-7"
           style={{ backgroundColor: paletteTint(room.palette, "chip"), color }}
         >
           <RoomIcon name={room.icon} size={18} strokeWidth={1.75} aria-hidden />
@@ -80,7 +112,8 @@ export function RoomChamber({
         <h3 className="font-display text-base leading-tight font-semibold tracking-tight text-text">
           {room.name}
         </h3>
-        <p className="mt-1 line-clamp-2 text-xs text-muted">
+        {/* A room two rows tall has no height for it, only for half a line. */}
+        <p className="mt-1 line-clamp-2 text-xs text-muted [@container(max-height:9rem)]:hidden">
           {room.description}
         </p>
         <span className="tabular mt-auto pt-2 text-xs text-muted">
@@ -88,21 +121,26 @@ export function RoomChamber({
         </span>
       </div>
 
-      <div className="absolute top-1.5 right-1.5 z-[var(--z-raised)]">
-        <Menu
-          label={`Actions for ${room.name}`}
-          triggerClassName="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100 max-md:opacity-100"
-          items={[
-            { label: "Edit room", icon: Pencil, onSelect: onEdit },
-            {
-              label: "Delete room",
-              icon: Trash2,
-              onSelect: onDelete,
-              danger: true,
-            },
-          ]}
-        />
-      </div>
+      {arrange ? (
+        <ArrangeSurface room={room} lifted={drag !== null} {...arrange} />
+      ) : (
+        <div className="absolute top-1.5 right-1.5 z-[var(--z-raised)]">
+          <Menu
+            label={`Actions for ${room.name}`}
+            triggerClassName="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100 max-md:opacity-100"
+            items={[
+              { label: "Edit room", icon: Pencil, onSelect: onEdit },
+              { label: "Move or resize", icon: Move, onSelect: onArrange },
+              {
+                label: "Delete room",
+                icon: Trash2,
+                onSelect: onDelete,
+                danger: true,
+              },
+            ]}
+          />
+        </div>
+      )}
     </div>
   );
 }

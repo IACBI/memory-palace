@@ -15,8 +15,8 @@ export function NewRoomButton() {
   const requestNewRoom = usePalaceStore((s) => s.requestNewRoom);
 
   return (
-    <Button variant="primary" onClick={requestNewRoom}>
-      <Plus size={16} strokeWidth={2} aria-hidden />
+    <Button variant="primary" onClick={requestNewRoom} className="max-sm:px-3">
+      <Plus size={16} strokeWidth={2} className="max-sm:hidden" aria-hidden />
       Add room
     </Button>
   );

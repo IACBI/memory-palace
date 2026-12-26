@@ -25,7 +25,8 @@ function Region({
 /**
  * The three canvas routes fill their `CanvasStage`, so their placeholders have
  * to as well — a skeleton that reserves a different amount of space than the
- * thing it stands in for is the jump it exists to prevent.
+ * thing it stands in for is the jump it exists to prevent. The palace's fills
+ * what its header leaves instead, whose height only the browser knows.
  */
 const STAGE = "absolute inset-0";
 
@@ -69,8 +70,8 @@ export function PalaceSkeleton() {
   ];
 
   return (
-    <Region className={STAGE}>
-      <div className="h-full overflow-x-auto p-4 pt-20 sm:p-6 sm:pt-24">
+    <Region className="min-h-0 flex-1">
+      <div className="h-full overflow-x-auto px-4 pb-4 sm:px-6 sm:pb-6">
         <div
           className="palace-floor relative grid h-full min-h-105 w-full min-w-[680px] gap-2 rounded-xl border border-border-hair p-3"
           style={{

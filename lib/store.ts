@@ -8,6 +8,7 @@ import type {
   PalaceData,
   PalaceSettings,
   Room,
+  RoomPosition,
   TargetType,
 } from "@/lib/types";
 import type { LoadResult, StorageAdapter } from "@/lib/storage/adapter";
@@ -16,6 +17,7 @@ import { createSeedData } from "@/lib/seed-data";
 import { DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
 import { createPersistence, useSaveStatus } from "@/lib/persistence";
 import { newId } from "@/lib/id";
+import { canPlace, samePosition } from "@/lib/layout";
 import { flushPendingEdits } from "@/lib/pending-edits";
 import { toast } from "@/lib/toast-store";
 import {
@@ -53,7 +55,7 @@ function nowISO(): string {
 
 const uuid = newId;
 
-/** Tracks when we last logged a 'moved' event per object, to throttle spam. */
+/** When a 'moved' event was last logged per object or room, to throttle spam. */
 const lastMoveLoggedAt = new Map<string, number>();
 
 /** Tracks when we last logged an 'updated' event per object, to throttle spam. */
@@ -122,6 +124,17 @@ interface PalaceActions {
     id: string,
     patch: Partial<Omit<Room, "id" | "createdAt">>,
   ) => void;
+  /**
+   * Moves or resizes a room. Returns `false`, changing nothing, when another
+   * room is in the way or the position is off the plan.
+   *
+   * A drag is a step of its own to undo; a run of key presses is one.
+   */
+  placeRoom: (
+    id: string,
+    position: RoomPosition,
+    by: "drag" | "key",
+  ) => boolean;
   deleteRoom: (id: string) => void;
 
   // Objects
@@ -547,6 +560,53 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
         persist();
       }),
 
+    placeRoom: (id, position, by) => {
+      const { rooms } = get();
+      const room = rooms.find((candidate) => candidate.id === id);
+      if (!room || !canPlace(rooms, room, position)) return false;
+      if (samePosition(room.position, position)) return true;
+
+      const resized =
+        room.position.w !== position.w || room.position.h !== position.h;
+      withHistory(
+        resized ? `resized a room` : `moved a room`,
+        by === "key" ? `place:${id}` : null,
+        () => {
+          const now = Date.now();
+          const loggedAt = resized ? lastUpdateLoggedAt : lastMoveLoggedAt;
+          const last = loggedAt.get(id) ?? 0;
+          const shouldLog = now - last >= MOVE_LOG_THROTTLE_MS;
+          if (shouldLog) loggedAt.set(id, now);
+
+          const { x, y, w, h } = position;
+          set((state) => ({
+            rooms: state.rooms.map((candidate) =>
+              candidate.id === id
+                ? {
+                    ...candidate,
+                    position: { x, y, w, h },
+                    updatedAt: nowISO(),
+                  }
+                : candidate,
+            ),
+            activity: shouldLog
+              ? withActivity(
+                  state.activity,
+                  makeActivity(
+                    resized ? "updated" : "moved",
+                    "room",
+                    id,
+                    room.name,
+                  ),
+                )
+              : state.activity,
+          }));
+          persist();
+        },
+      );
+      return true;
+    },
+
     deleteRoom: (id) =>
       withHistory(`deleted a room`, null, () => {
         set((state) => {
@@ -557,7 +617,7 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
               .filter((object) => object.roomId === id)
               .map((o) => o.id),
           );
-          forgetThrottles(doomedObjectIds);
+          forgetThrottles([id, ...doomedObjectIds]);
           return {
             rooms: state.rooms.filter((candidate) => candidate.id !== id),
             objects: state.objects.filter((object) => object.roomId !== id),

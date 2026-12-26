@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { followOtherTabs, usePalaceStore } from "@/lib/store";
 import { useSaveStatus } from "@/lib/persistence";
 import { EMPTY_HISTORY } from "@/lib/history";
+import { isOnPlan, MAX_GRID_ROWS } from "@/lib/layout";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { useToastStore } from "@/lib/toast-store";
 import {
@@ -323,6 +324,42 @@ describe("a damaged palace", () => {
     await settle();
     expect(window.localStorage.getItem(BACKUP_KEY)).toBe(raw);
     expect(stored().activity).toEqual([]);
+  });
+
+  it.each([
+    ["twelve rows tall", { x: 0, y: 0, w: 3, h: 12 }],
+    ["between two columns", { x: 4.5, y: 0, w: 2, h: 2 }],
+    ["past the last column", { x: 11, y: 0, w: 4, h: 2 }],
+  ])("puts a room %s back on the grid, once", async (_, position) => {
+    const raw = JSON.stringify(
+      makePalaceData({ rooms: [makeRoom({ position })] }),
+    );
+    window.localStorage.setItem(STORAGE_KEY, raw);
+
+    await store().hydrate();
+    await settle();
+    expect(store().repairs).toHaveLength(1);
+    expect(isOnPlan(stored().rooms[0].position)).toBe(true);
+    expect(backupKeys().map((key) => localStorage.getItem(key))).toEqual([raw]);
+
+    await store().hydrate();
+    expect(store().repairs).toEqual([]);
+  });
+
+  it("neither reports nor rewrites a sound palace, crowded or not", async () => {
+    const position = { x: 0, y: MAX_GRID_ROWS - 8, w: 12, h: 8 };
+    const raw = JSON.stringify(
+      makePalaceData({
+        rooms: [makeRoom({ position }), makeRoom({ position })],
+      }),
+    );
+    window.localStorage.setItem(STORAGE_KEY, raw);
+
+    await store().hydrate();
+    await settle();
+    expect(store().repairs).toEqual([]);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+    expect(backupKeys()).toEqual([]);
   });
 
   it("refuses to open a palace it could not first copy", async () => {
