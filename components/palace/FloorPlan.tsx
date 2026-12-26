@@ -123,9 +123,11 @@ export function FloorPlan({
     stopArranging();
   };
 
-  useDismissable(arranging, finish);
-  // Stacked on top while it lasts: the first Escape puts a carried room back.
-  useDismissable(drag !== null, cancelDrag);
+  // The first Escape puts a carried room back. One entry for both, because a
+  // second for the drag would be missing until the drag had been rendered.
+  useDismissable(arranging, () => {
+    if (!cancelDrag()) finish();
+  });
 
   useEffect(() => {
     const roomId = startWith ?? refocusRef.current;

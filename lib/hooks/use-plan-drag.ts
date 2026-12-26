@@ -74,7 +74,12 @@ export function usePlanDrag({
   /** True from the end of a drag until the click its release causes is past. */
   const justDragged = useRef(false);
 
-  const cancelDrag = useCallback(() => press.current?.cancel(), []);
+  /** Lets go of the room being carried. False if there was none. */
+  const cancelDrag = useCallback(() => {
+    const carrying = press.current?.lifted ?? false;
+    press.current?.cancel();
+    return carrying;
+  }, []);
 
   useEffect(() => {
     const element = floor.current;
