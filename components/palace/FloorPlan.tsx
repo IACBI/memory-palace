@@ -69,6 +69,8 @@ export function FloorPlan({
   const barRef = useRef<HTMLDivElement>(null);
   /** The room whose focus has to survive its link and its surface swapping. */
   const refocusRef = useRef<string | null>(null);
+  /** The room just moved, which may have gone past the edge of the window. */
+  const followRef = useRef<string | null>(null);
   const [status, setStatus] = useState("");
   const [wasArranging, setWasArranging] = useState(arranging);
   if (arranging !== wasArranging) {
@@ -88,8 +90,10 @@ export function FloorPlan({
     floor: floorRef,
     scroller: scrollerRef,
     onDrop: (room, landing) => {
-      if (placeRoom(room.id, landing, "drag")) sayPosition(room, landing);
-      else say(`That spot is taken now, so ${room.name} stays where it was`);
+      if (placeRoom(room.id, landing, "drag")) {
+        followRef.current = room.id;
+        sayPosition(room, landing);
+      } else say(`That spot is taken now, so ${room.name} stays where it was`);
     },
     onLost: (room) =>
       say(`${room.name} changed while you were moving it, so it was let go`),
@@ -103,6 +107,7 @@ export function FloorPlan({
       direction,
     );
     if (next && placeRoom(room.id, next, "key")) {
+      followRef.current = room.id;
       return sayPosition(room, next);
     }
     say(
@@ -129,16 +134,26 @@ export function FloorPlan({
     if (!cancelDrag()) finish();
   });
 
+  const surfaceOf = (roomId: string) =>
+    floorRef.current?.querySelector<HTMLElement>(
+      `[data-room-focus="${CSS.escape(roomId)}"]`,
+    );
+
   useEffect(() => {
     const roomId = startWith ?? refocusRef.current;
     refocusRef.current = null;
     if (!roomId) return;
-    const target = floorRef.current?.querySelector<HTMLElement>(
-      `[data-room-focus="${CSS.escape(roomId)}"]`,
-    );
+    const target = surfaceOf(roomId);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [arranging, startWith]);
+
+  useEffect(() => {
+    if (!followRef.current) return;
+    const target = surfaceOf(followRef.current);
+    followRef.current = null;
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [rooms]);
 
   // Covers leaving the page and losing the last room alike.
   useEffect(() => stopArranging, [stopArranging]);

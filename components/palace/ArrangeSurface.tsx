@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import { MoveDiagonal2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { describePosition, type Direction } from "@/lib/layout";
@@ -44,22 +44,12 @@ export function ArrangeSurface({
   onAsk,
 }: ArrangeControls & { room: Room; lifted: boolean }) {
   const placeId = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  const steppedRef = useRef(false);
-
-  // A key can send a room past the edge of the window; follow it there.
-  useEffect(() => {
-    if (!steppedRef.current) return;
-    steppedRef.current = false;
-    ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [room.position]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (hasCommandModifier(event) || isModalOpen()) return;
     const direction = ARROWS[event.key];
     if (direction) {
       event.preventDefault();
-      steppedRef.current = true;
       onStep(room, direction, event.shiftKey ? "resize" : "move");
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -69,7 +59,6 @@ export function ArrangeSurface({
 
   return (
     <div
-      ref={ref}
       role="button"
       tabIndex={0}
       aria-label={room.name}
