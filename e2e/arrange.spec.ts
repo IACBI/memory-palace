@@ -311,6 +311,336 @@ test("rooms that already overlap can be pulled apart", async ({ page }) => {
   expect(await savedPosition(page, "The Study")).toMatchObject({ x: 0, y: 0 });
 });
 
+/** How far the plan has scrolled, and how far it can. */
+function scrolling(page: Page) {
+  return page.locator(".palace-floor").evaluate((floor) => {
+    const view = floor.parentElement!;
+    return {
+      left: view.scrollLeft,
+      top: view.scrollTop,
+      width: view.scrollWidth,
+      height: view.scrollHeight,
+      bottom: view.getBoundingClientRect().bottom,
+      floorBottom: floor.getBoundingClientRect().bottom,
+    };
+  });
+}
+
+/** The first row and column of the landing spot on show, counted from 0. */
+function shownLanding(page: Page) {
+  return page.locator("[data-landing]").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      x: parseInt(style.gridColumnStart) - 1,
+      y: parseInt(style.gridRowStart) - 1,
+    };
+  });
+}
+
+test.describe("scrolling while a room is carried", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test("a room held at the bottom edge scrolls to the plan's end, and no further", async ({
+    page,
+  }) => {
+    await openPalace(page, "./palace/");
+    await startArranging(page);
+    const box = (await movable(page, "The Study").boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 40, 716, { steps: 5 });
+
+    // The pointer stays where it is from here on.
+    await expect
+      .poll(async () => (await scrolling(page)).top)
+      .toBeGreaterThan(300);
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const { top } = await scrolling(page);
+        const settled = top === last;
+        last = top;
+        return settled;
+      })
+      .toBe(true);
+    const { bottom, floorBottom } = await scrolling(page);
+    expect(bottom - floorBottom).toBeLessThan(100);
+  });
+
+  test("a room held at the right edge of a plan that fits scrolls nothing", async ({
+    page,
+  }) => {
+    await openPalace(page, "./palace/");
+    await startArranging(page);
+    const { width } = await scrolling(page);
+    const box = (await movable(page, "The Conservatory").boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(1276, box.y + 30, { steps: 5 });
+    await expect(page.locator("[data-landing]")).toBeVisible();
+    await page.waitForTimeout(600);
+    expect(await scrolling(page)).toMatchObject({ left: 0, width });
+  });
+
+  test("a sideways move that began near an edge does not scroll", async ({
+    page,
+  }) => {
+    await openPalace(page, "./palace/");
+    await startArranging(page);
+    const box = (await movable(page, "The Archive").boundingBox())!;
+    const y = box.y + box.height - 12;
+    expect(y).toBeGreaterThan(720 - 56);
+    await page.mouse.move(box.x + 40, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 140, y + 3, { steps: 5 });
+    await expect(page.locator("[data-landing]")).toBeVisible();
+    await page.waitForTimeout(600);
+    expect((await scrolling(page)).top).toBe(0);
+  });
+
+  test("the landing spot follows the wheel, and is where the room goes", async ({
+    page,
+  }) => {
+    await openPalace(page, "./palace/");
+    await startArranging(page);
+    await carry(page, "The Conservatory", [0, 1]);
+    await expect.poll(() => shownLanding(page)).toEqual({ x: 5, y: 4 });
+
+    // To the end of the plan, where every spot under the pointer is free.
+    await page.mouse.wheel(0, 2000);
+    await expect
+      .poll(async () => (await shownLanding(page)).y)
+      .toBeGreaterThan(7);
+    const shown = await shownLanding(page);
+    await page.mouse.up();
+    await expectSaved(page, "The Conservatory", { ...CONSERVATORY, ...shown });
+  });
+});
+
+test("a room changed while it is carried is let go, and says so", async ({
+  page,
+}) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  const room = movable(page, "The Conservatory");
+  await room.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expectSaved(page, "The Conservatory", { ...CONSERVATORY, w: 3 });
+
+  await carry(page, "The Conservatory", [0, 2]);
+  await expect(page.locator("[data-landing]")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("[data-landing]")).toHaveCount(0);
+  await page.mouse.up();
+  await expectSaved(page, "The Conservatory", CONSERVATORY);
+  await expect(page.locator("main [aria-live=polite]")).toHaveText(
+    "The Conservatory changed while you were moving it, so it was let go",
+  );
+});
+
+test("a room deleted while it is carried leaves nothing behind", async ({
+  page,
+}) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  await expectSaved(page, "The Conservatory", CONSERVATORY);
+  await carry(page, "The Conservatory", [0, 2]);
+  await expect(page.locator("[data-landing]")).toBeVisible();
+
+  // What a save from another tab looks like from here.
+  await page.evaluate((key) => {
+    const data = JSON.parse(localStorage.getItem(key)!);
+    data.rooms = data.rooms.filter(
+      (room: { name: string }) => room.name !== "The Conservatory",
+    );
+    localStorage.setItem(key, JSON.stringify(data));
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  }, DATA_KEY);
+  await expect(movable(page, "The Conservatory")).toHaveCount(0);
+  await expect(page.locator("[data-landing]")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the right button does not pick a room up", async ({ page }) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  const box = (await movable(page, "The Conservatory").boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 30);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(box.x + 40, box.y + 200, { steps: 5 });
+  await expect(page.locator("[data-landing]")).toHaveCount(0);
+  await page.mouse.up({ button: "right" });
+  expect(await savedPosition(page, "The Conservatory")).toEqual(CONSERVATORY);
+});
+
+test("arrow keys are left alone with Ctrl, and behind a dialog", async ({
+  page,
+}) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  const room = movable(page, "The Conservatory");
+  await room.focus();
+  await page.keyboard.press("Control+ArrowDown");
+  await expect(room).toHaveAccessibleDescription(/row 4/);
+
+  await page.keyboard.press("Shift+Slash");
+  await expect(
+    page.getByRole("dialog", { name: "Keyboard shortcuts" }),
+  ).toBeVisible();
+  await room.evaluate((el: HTMLElement) => el.focus());
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(room).toHaveAccessibleDescription(/row 4/);
+});
+
+test("the same answer twice is said twice", async ({ page }) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  await movable(page, "The Conservatory").focus();
+  // The exact text: a live region that does not change is not read out.
+  const said = () =>
+    page.locator("main [aria-live=polite]").evaluate((el) => el.textContent);
+
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(said).toContain("row 5");
+  const moved = await said();
+  await page.keyboard.press("Enter");
+  await expect.poll(said).not.toBe(moved);
+  expect((await said())!.trim()).toBe(moved!.trim());
+
+  const asked = await said();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(said).not.toBe(asked);
+  expect((await said())!.trim()).toBe(asked!.trim());
+});
+
+test("Escape on Done returns focus to Arrange", async ({ page }) => {
+  await openPalace(page, "./palace/");
+  await startArranging(page);
+  await page.getByRole("button", { name: "Done" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(toggle(page)).toBeFocused();
+});
+
+test("a menu does not stay open over a dialog", async ({ page }) => {
+  await openPalace(page, "./palace/");
+  const trigger = page.getByRole("button", { name: "Actions for The Study" });
+  for (const [keys, name] of [
+    ["Shift+Slash", "Keyboard shortcuts"],
+    ["ControlOrMeta+k", "Command palette"],
+  ]) {
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press(keys);
+    await expect(page.getByRole("dialog", { name })).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+});
+
+test("on a phone a menu opens above the message it overlaps", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openPalace(page, "./palace/");
+  await page.getByRole("button", { name: "Add room" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Pantry");
+  await dialog.getByRole("button", { name: "Create room" }).click();
+  await page.getByRole("button", { name: "Actions for Pantry" }).click();
+  await waitForAnimations(page);
+
+  const message = page.getByRole("status").getByText(/Pantry/);
+  const toast = (await message.locator("..").boundingBox())!;
+  const menu = page.getByRole("menu");
+  const box = (await menu.boundingBox())!;
+  const top = Math.max(toast.y, box.y);
+  const bottom = Math.min(toast.y + toast.height, box.y + box.height);
+  expect(bottom, "the two overlap").toBeGreaterThan(top);
+  expect(
+    await menu.evaluate(
+      (el, [x, y]) => el.contains(document.elementFromPoint(x, y)),
+      [box.x + box.width / 2, (top + bottom) / 2],
+    ),
+  ).toBe(true);
+});
+
+test.describe("the header", () => {
+  /** How far the plan's top edge sits below everything in the header. */
+  const clearance = (page: Page) =>
+    page.locator(".palace-floor").evaluate((floor) => {
+      const header = document.querySelector("main h1")!.parentElement!;
+      const bottom = Math.max(
+        ...[header, ...header.parentElement!.children].map(
+          (el) => el.getBoundingClientRect().bottom,
+        ),
+        header.parentElement!.getBoundingClientRect().bottom,
+      );
+      return floor.getBoundingClientRect().top - bottom;
+    });
+
+  for (const [width, height, rootFont] of [
+    [320, 568, 16],
+    [1280, 720, 16],
+    [1280, 720, 32],
+    [375, 812, 24],
+  ]) {
+    test(`leaves the plan clear at ${width}x${height} with ${rootFont}px text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openPalace(page, "./palace/");
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}px`;
+      }, rootFont);
+      await waitForAnimations(page);
+      await expect.poll(() => clearance(page)).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  test("does not shift the plan as it loads", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openPalace(page, "./palace/");
+    await expectSaved(page, "The Study", { x: 0, y: 0, w: 5, h: 5 });
+    await page.addInitScript(() => {
+      const tops = ((window as unknown as { tops: number[] }).tops = []);
+      const look = () => {
+        // Large enough for the title to take a second line.
+        document.documentElement?.style.setProperty("font-size", "20px");
+        const floor = document.querySelector(".palace-floor");
+        const header = document.getElementById("palace-header");
+        if (floor && header) {
+          // From the header, which arrives with the same animation.
+          const top =
+            floor.getBoundingClientRect().top -
+            header.getBoundingClientRect().top;
+          (tops as number[]).push(Math.round(top));
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.reload();
+    await expect(
+      page.getByRole("link", { name: "Open The Study" }),
+    ).toBeVisible();
+    await waitForAnimations(page);
+    expect(await clearance(page)).toBeGreaterThanOrEqual(0);
+
+    // The placeholder's frames and the plan's alike.
+    const tops = await page.evaluate(
+      () => (window as unknown as { tops: number[] }).tops,
+    );
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  });
+});
+
 test("an empty plan has nothing to arrange", async ({ page }) => {
   await page.goto("./palace/");
   await page.getByRole("button", { name: /start empty/i }).click();
@@ -424,6 +754,37 @@ test.describe("on a phone", () => {
     expect(await scrolled(page)).toBe(start);
     await touch.up();
     await expectSaved(page, "The Conservatory", { ...CONSERVATORY, y: 5 });
+  });
+
+  test("a second finger does not pick up another room", async ({ page }) => {
+    await openPalace(page, "./palace/");
+    await startArranging(page);
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove", y: number, both = true) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: [
+          { x: 80, y, id: 0 },
+          ...(both ? [{ x: 150, y: 640, id: 1 }] : []),
+        ],
+      });
+    // The first on The Study, the second on The Archive.
+    await send("touchStart", 300, false);
+    await expect(page.locator("[data-landing]")).toBeVisible();
+    await send("touchStart", 300);
+    await page.waitForTimeout(400);
+    await send("touchMove", 330);
+    await expect(page.locator("[data-landing]")).toHaveCount(1);
+    expect(await shownLanding(page)).toEqual({ x: 0, y: 0 });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(page.locator("[data-landing]")).toHaveCount(0);
+    expect(await savedPosition(page, "The Archive")).toMatchObject({
+      x: 0,
+      y: 5,
+    });
   });
 
   test("the corner resizes without holding", async ({ page }) => {

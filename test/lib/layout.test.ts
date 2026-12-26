@@ -194,6 +194,7 @@ describe("canPlace", () => {
     [{ x: 0, y: MAX_GRID_ROWS - 1, w: 2, h: 2 }],
     [{ x: 0, y: 0, w: 2, h: GRID_ROWS + 1 }],
     [{ x: 0, y: 0, w: 0, h: 2 }],
+    [{ x: 4.5, y: 0, w: 2, h: 2 }],
   ])("refuses a position off the plan: %o", (position) => {
     const room = at(0, 0);
     expect(canPlace([room], room, position)).toBe(false);
@@ -275,15 +276,35 @@ describe("describePosition", () => {
 });
 
 describe("edgePull", () => {
+  /** The pull at the last of a drag's points, on a view from 0 to 1000. */
+  const pull = (...points: number[]) =>
+    edgePull(
+      points.at(-1)!,
+      { min: Math.min(...points), max: Math.max(...points) },
+      0,
+      1000,
+    );
+
   it("pulls towards the edge a drag has reached, harder the closer it is", () => {
-    expect(edgePull(500, 300, 0, 1000)).toBe(0);
-    expect(edgePull(970, 300, 0, 1000)).toBeGreaterThan(0);
-    expect(edgePull(1200, 300, 0, 1000)).toBe(1);
-    expect(edgePull(-5, 300, 0, 1000)).toBe(-1);
+    expect(pull(300, 500)).toBeCloseTo(0);
+    expect(pull(300, 970)).toBeGreaterThan(0);
+    expect(pull(300, 990)).toBeGreaterThan(pull(300, 970));
+    expect(pull(300, 1200)).toBe(1);
+    expect(pull(300, -5)).toBe(-1);
+  });
+
+  it("ignores a hand that drifts beside the edge it started from", () => {
+    expect(pull(960, 970)).toBeCloseTo(0);
+    expect(pull(40, 30)).toBeCloseTo(0);
+    expect(pull(960, 1000)).toBe(1);
   });
 
   it("stays still for a drag that began at an edge and left it", () => {
-    expect(edgePull(980, 990, 0, 1000)).toBe(0);
-    expect(edgePull(20, 10, 0, 1000)).toBe(0);
+    expect(pull(990, 980)).toBeCloseTo(0);
+    expect(pull(10, 20)).toBeCloseTo(0);
+  });
+
+  it("counts a drag that left the edge and came back in full", () => {
+    expect(pull(990, 700, 990)).toBeCloseTo(pull(300, 990));
   });
 });

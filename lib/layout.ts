@@ -136,6 +136,20 @@ export function resizedOnPlan(
   };
 }
 
+/** Whether a position is made of whole cells, all of them on the plan. */
+export function isOnPlan({ x, y, w, h }: RoomPosition): boolean {
+  return (
+    [x, y, w, h].every(Number.isInteger) &&
+    x >= 0 &&
+    y >= 0 &&
+    w >= 1 &&
+    h >= 1 &&
+    h <= GRID_ROWS &&
+    x + w <= GRID_COLS &&
+    y + h <= MAX_GRID_ROWS
+  );
+}
+
 /**
  * Whether a room may take `position`: on the plan, and over no other room.
  *
@@ -148,15 +162,7 @@ export function canPlace(
   position: RoomPosition,
 ): boolean {
   const { x, y, w, h } = position;
-  const onPlan =
-    x >= 0 &&
-    y >= 0 &&
-    w >= 1 &&
-    h >= 1 &&
-    h <= GRID_ROWS &&
-    x + w <= GRID_COLS &&
-    y + h <= MAX_GRID_ROWS;
-  if (!onPlan) return false;
+  if (!isOnPlan(position)) return false;
 
   const now = room.position;
   const shrinks = x === now.x && y === now.y && w <= now.w && h <= now.h;
@@ -206,25 +212,30 @@ export function describePosition({ x, y, w, h }: RoomPosition): string {
 }
 
 /** How close to an edge a drag has to be before the plan scrolls, in px. */
-const EDGE = 56;
+const EDGE = 64;
+/** How far into that a hand may drift without meaning it. */
+const EDGE_SLACK = 16;
 
 /**
  * How hard a drag pulls the plan along one axis, from -1 to 1.
  *
- * Only towards the edge it was dragged to. A room picked up beside an edge
- * would otherwise set the plan sliding before it had been moved at all.
+ * `reached` is the range the pointer has covered since the press. A room picked
+ * up beside an edge has to be taken towards it from there, or a sideways move
+ * would carry the plan along with every unsteady pixel.
  */
 export function edgePull(
   at: number,
-  from: number,
+  reached: { min: number; max: number },
   start: number,
   end: number,
 ): number {
-  if (at < from && at < start + EDGE) {
-    return -clamp((start + EDGE - at) / EDGE, 0, 1);
-  }
-  if (at > from && at > end - EDGE) {
-    return clamp((at - end + EDGE) / EDGE, 0, 1);
-  }
-  return 0;
+  const pull = (beyond: number, reach: number) =>
+    clamp(
+      (beyond - EDGE_SLACK) / (Math.max(reach, 2 * EDGE_SLACK) - EDGE_SLACK),
+      0,
+      1,
+    );
+  const low = Math.min(start + EDGE, reached.max);
+  const high = Math.max(end - EDGE, reached.min);
+  return pull(at - high, end - high) - pull(low - at, low - start);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { Castle } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
 import { useToastStore } from "@/lib/toast-store";
@@ -19,7 +19,28 @@ import type { Room } from "@/lib/types";
 const NEW_ROOM_W = 2;
 const NEW_ROOM_H = 2;
 
+/**
+ * Hands the floating header's height to the plan, which starts below it: the
+ * title wraps on a narrow screen, and everything in it grows with the reader's
+ * text size. Before the first paint, so the plan never moves.
+ */
+function useHeaderClearance() {
+  useLayoutEffect(() => {
+    const header = document.getElementById("palace-header");
+    const stage = header?.parentElement;
+    if (!header || !stage) return;
+    // Computed, because `offsetHeight` is rounded.
+    const measure = () =>
+      stage.style.setProperty("--plan-header", getComputedStyle(header).height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+}
+
 export function PalaceBody() {
+  useHeaderClearance();
   const hydrated = useHydrated();
   const rooms = usePalaceStore((s) => s.rooms);
   const objects = usePalaceStore((s) => s.objects);

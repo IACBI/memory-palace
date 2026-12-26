@@ -81,7 +81,7 @@ export function ArrangeSurface({
       onClick={() => onAsk(room)}
       // The ring goes inside: the chamber clips whatever leaves its box.
       className={cn(
-        "absolute inset-0 z-[var(--z-raised)] scroll-mt-24 scroll-mb-24 rounded-lg select-none [-webkit-touch-callout:none] focus-visible:rounded-lg! focus-visible:-outline-offset-2!",
+        "absolute inset-0 z-[var(--z-raised)] scroll-mt-(--plan-header) scroll-mb-24 rounded-lg select-none [-webkit-touch-callout:none] focus-visible:rounded-lg! focus-visible:-outline-offset-2!",
         lifted ? "cursor-grabbing" : "cursor-grab",
       )}
     >

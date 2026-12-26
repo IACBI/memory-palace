@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canPlace,
   edgePull,
+  GRID_COLS,
   GRID_ROWS,
   gridRows,
   MAX_GRID_ROWS,
@@ -33,6 +34,9 @@ export interface PlanDrag {
   taken: RoomPosition | null;
 }
 
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
+
 /** The distance from one cell to the next, gap included. */
 function cellSize(floor: HTMLElement): { x: number; y: number } {
   const style = getComputedStyle(floor);
@@ -54,15 +58,21 @@ export function usePlanDrag({
   floor,
   scroller,
   onDrop,
+  onLost,
 }: {
   active: boolean;
   floor: React.RefObject<HTMLElement | null>;
   scroller: React.RefObject<HTMLElement | null>;
   onDrop: (room: Room, landing: RoomPosition) => void;
+  /** The room was moved, resized or deleted by something else meanwhile. */
+  onLost: (room: Room) => void;
 }) {
   const [drag, setDrag] = useState<PlanDrag | null>(null);
   /** The press in progress, whether or not it has become a drag yet. */
   const press = useRef<{ lifted: boolean; cancel: () => void } | null>(null);
+
+  /** True from the end of a drag until the click its release causes is past. */
+  const justDragged = useRef(false);
 
   const cancelDrag = useCallback(() => press.current?.cancel(), []);
 
@@ -114,6 +124,17 @@ export function usePlanDrag({
     const grabbed = toPlan(from);
 
     let at = from;
+    const reached = {
+      x: { min: from.x, max: from.x },
+      y: { min: from.y, max: from.y },
+    };
+    const reach = (point: PointerEvent) => {
+      at = { x: point.clientX, y: point.clientY };
+      for (const axis of ["x", "y"] as const) {
+        reached[axis].min = Math.min(reached[axis].min, at[axis]);
+        reached[axis].max = Math.max(reached[axis].max, at[axis]);
+      }
+    };
     let landing = room.position;
     let moved = false;
     let frame = 0;
@@ -121,8 +142,17 @@ export function usePlanDrag({
 
     const update = () => {
       const now = toPlan(at);
-      const offset = { x: now.x - grabbed.x, y: now.y - grabbed.y };
       const cell = cellSize(plan);
+      const { x, y, w, h } = room.position;
+      let offset = { x: now.x - grabbed.x, y: now.y - grabbed.y };
+      if (kind === "move") {
+        // Carried past the plan's edge it would stretch what can be scrolled,
+        // and the plan would slide away under it for ever.
+        offset = {
+          x: clamp(offset.x, -x * cell.x, (GRID_COLS - w - x) * cell.x),
+          y: clamp(offset.y, -y * cell.y, (rows - h - y) * cell.y),
+        };
+      }
       const wanted = (kind === "move" ? movedOnPlan : resizedOnPlan)(
         room.position,
         Math.round(offset.x / cell.x),
@@ -145,13 +175,12 @@ export function usePlanDrag({
       lastFrame = time;
       const box = view.getBoundingClientRect();
       const pull = {
-        x: edgePull(at.x, from.x, box.left, box.right),
-        y: edgePull(at.y, from.y, box.top, box.bottom),
+        x: edgePull(at.x, reached.x, box.left, box.right),
+        y: edgePull(at.y, reached.y, box.top, box.bottom),
       };
       if (pull.x || pull.y) {
         const by = SCROLL_SPEED * elapsed;
         view.scrollBy(pull.x * by, pull.y * by);
-        moved = true;
       }
       if (moved) update();
       moved = false;
@@ -166,7 +195,23 @@ export function usePlanDrag({
     };
     const hold = holds ? setTimeout(lift, HOLD_MS) : undefined;
 
-    const end = (dropped: boolean) => {
+    // Auto-scroll, a wheel or a second hand: the plan moves under the pointer.
+    const onScroll = () => {
+      moved = true;
+    };
+    const stopWatching = usePalaceStore.subscribe(({ rooms }) => {
+      const now = rooms.find(({ id }) => id === room.id);
+      if (now && samePosition(now.position, room.position)) {
+        moved = true;
+        return;
+      }
+      // Dropping it now would write back a position it no longer has.
+      const lifted = press.current?.lifted;
+      end(false);
+      if (lifted) onLost(room);
+    });
+
+    const end = (dropped: boolean, released = dropped) => {
       const lifted = press.current?.lifted;
       press.current = null;
       clearTimeout(hold);
@@ -174,6 +219,17 @@ export function usePlanDrag({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      view.removeEventListener("scroll", onScroll);
+      stopWatching();
+      if (lifted) {
+        justDragged.current = true;
+        const clear = () => setTimeout(() => (justDragged.current = false));
+        if (released) clear();
+        else {
+          window.addEventListener("pointerup", clear, { once: true });
+          window.addEventListener("pointercancel", clear, { once: true });
+        }
+      }
       setDrag(null);
       if (dropped && lifted && !samePosition(landing, room.position)) {
         onDrop(room, landing);
@@ -182,7 +238,7 @@ export function usePlanDrag({
 
     const onMove = (next: PointerEvent) => {
       if (next.pointerId !== pointerId) return;
-      at = { x: next.clientX, y: next.clientY };
+      reach(next);
       moved = true;
       if (press.current?.lifted) return;
       const distance = Math.hypot(at.x - from.x, at.y - from.y);
@@ -193,21 +249,23 @@ export function usePlanDrag({
     const onUp = (next: PointerEvent) => {
       if (next.pointerId !== pointerId) return;
       if (press.current?.lifted) {
-        at = { x: next.clientX, y: next.clientY };
+        reach(next);
         update();
       }
       end(true);
     };
     const onCancel = (next: PointerEvent) => {
-      if (next.pointerId === pointerId) end(false);
+      if (next.pointerId === pointerId) end(false, true);
     };
 
+    justDragged.current = false;
     press.current = { lifted: false, cancel: () => end(false) };
     event.currentTarget.setPointerCapture(pointerId);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
+    view.addEventListener("scroll", onScroll);
   };
 
-  return { drag, beginDrag, cancelDrag };
+  return { drag, beginDrag, cancelDrag, justDragged };
 }

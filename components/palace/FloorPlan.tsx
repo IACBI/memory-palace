@@ -65,6 +65,7 @@ export function FloorPlan({
   const helpId = useId();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const floorRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   /** The room whose focus has to survive its link and its surface swapping. */
   const refocusRef = useRef<string | null>(null);
   const [status, setStatus] = useState("");
@@ -74,16 +75,23 @@ export function FloorPlan({
     setStatus("");
   }
 
-  const say = (room: Room, position: RoomPosition) =>
-    setStatus(`${room.name}, ${describePosition(position)}`);
+  // A live region speaks only when its text changes, and the same answer to two
+  // presses has to be heard twice.
+  const say = (text: string) =>
+    setStatus((last) => (last === text ? `${text}\u00a0` : text));
+  const sayPosition = (room: Room, position: RoomPosition) =>
+    say(`${room.name}, ${describePosition(position)}`);
 
-  const { drag, beginDrag, cancelDrag } = usePlanDrag({
+  const { drag, beginDrag, cancelDrag, justDragged } = usePlanDrag({
     active: arranging,
     floor: floorRef,
     scroller: scrollerRef,
     onDrop: (room, landing) => {
-      if (placeRoom(room.id, landing, "drag")) say(room, landing);
+      if (placeRoom(room.id, landing, "drag")) sayPosition(room, landing);
+      else say(`That spot is taken now, so ${room.name} stays where it was`);
     },
+    onLost: (room) =>
+      say(`${room.name} changed while you were moving it, so it was let go`),
   });
 
   const step = (room: Room, direction: Direction, kind: DragKind) => {
@@ -93,18 +101,21 @@ export function FloorPlan({
       room,
       direction,
     );
-    if (next && placeRoom(room.id, next, "key")) return say(room, next);
-    const refusal =
+    if (next && placeRoom(room.id, next, "key")) {
+      return sayPosition(room, next);
+    }
+    say(
       kind === "move"
         ? `No free spot ${NO_SPOT[direction]} ${room.name}`
-        : `${room.name} can't get any ${NO_SIZE[direction]} here`;
-    // A live region speaks only when its text changes, and pressing the same
-    // key twice deserves two answers.
-    setStatus((last) => (last === refusal ? `${refusal}\u00a0` : refusal));
+        : `${room.name} can't get any ${NO_SIZE[direction]} here`,
+    );
   };
+
+  const focusToggle = () => document.getElementById(ARRANGE_TOGGLE_ID)?.focus();
 
   const finish = () => {
     const focused = document.activeElement;
+    if (barRef.current?.contains(focused)) focusToggle();
     refocusRef.current =
       focused?.closest<HTMLElement>("[data-room-focus]")?.dataset.roomFocus ??
       null;
@@ -147,7 +158,7 @@ export function FloorPlan({
       */}
       <div
         ref={scrollerRef}
-        className="absolute inset-0 isolate overflow-auto p-4 pt-20 sm:p-6 sm:pt-24"
+        className="absolute inset-0 isolate overflow-auto px-4 pt-(--plan-header) pb-4 sm:px-6 sm:pb-6"
       >
         <div
           ref={floorRef}
@@ -178,7 +189,11 @@ export function FloorPlan({
                       helpId,
                       onPress: beginDrag,
                       onStep: step,
-                      onAsk: (asked) => say(asked, asked.position),
+                      onAsk: (asked) => {
+                        // The drop has just said it.
+                        if (justDragged.current) return;
+                        sayPosition(asked, asked.position);
+                      },
                     }
                   : null
               }
@@ -219,7 +234,10 @@ export function FloorPlan({
       </div>
 
       {arranging ? (
-        <div className="motion-toast-in absolute right-18 bottom-3 left-3 z-[var(--z-raised)] mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border-strong bg-surface py-1.5 pr-1.5 pl-4 shadow-overlay">
+        <div
+          ref={barRef}
+          className="motion-toast-in absolute right-18 bottom-3 left-3 z-[var(--z-raised)] mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border-strong bg-surface py-1.5 pr-1.5 pl-4 shadow-overlay"
+        >
           <p aria-live="polite" className="min-w-0 text-sm text-text">
             {status || (
               <>
@@ -234,7 +252,8 @@ export function FloorPlan({
           </p>
           <Button
             onClick={() => {
-              document.getElementById(ARRANGE_TOGGLE_ID)?.focus();
+              // Safari does not focus a button it is clicked on.
+              focusToggle();
               finish();
             }}
           >
