@@ -69,7 +69,9 @@ under `/memory-palace`, and it is what the live demo runs.
   merge library.
 - `.threshold` is the one bold element. Colour it with `thresholdVars()` and do
   not rebuild it with real elements: its light would catch clicks.
-- Cap `--i` on `.arrive-item` where you set it.
+- Cap `--i` on `.arrive-item` and `.appear-item` where you set it.
+- A surface that opens and closes gets `LeaveMotion` as a direct child. Do not
+  keep it mounted to animate it: focus and Escape would wait for the animation.
 
 ### Colour and tokens
 
@@ -77,10 +79,11 @@ under `/memory-palace`, and it is what the live demo runs.
   `` `${color}22` `` is invalid and renders transparent without an error.
 - Never give a `--color-*` token the name of a `--text-*` step. The colour wins
   and nothing warns you.
-- `--palace-*` and `--palette-*` tokens are declared in both themes, shadows
+- `--palace-*` and `--palette-*` tokens are declared in every theme, shadows
   included. Sizes, radii, layers and timings are declared once.
-- Palette keys (`brass`, `oxblood`, `forest`, `ink`, `plum`, `umber`) and accent
-  keys (`brass`, `copper`, `sage`, `slate`) are saved in every palace. Change the
+- Palette keys (`brass`, `oxblood`, `forest`, `ink`, `plum`, `umber`), accent
+  keys (`brass`, `copper`, `sage`, `slate`) and theme keys are saved in every
+  palace. Change the
   colour behind a key freely; never rename the key.
 
 ### Data

@@ -128,9 +128,14 @@ another tab had added. Two mechanisms prevent this:
 - **An idle tab follows.** It listens for `storage` events and shows the newer
   document.
 
-In both cases the tab takes the stored version and clears its undo history. The older steps predate the other tab's work, and going back to one would erase it. Text being typed in an open
-editor stays and is applied on top. If this tab had changes of its own that the
-new version lacks, a message offers them back.
+In both cases the tab takes the stored version and clears its undo history. The
+older steps predate the other tab's work, and going back to one would erase it.
+Text being typed in an open editor stays and is applied on top. If this tab had
+changes of its own that the new version lacks, a message offers them back.
+
+If the stored version cannot be read, the tab stops saving and asks what to do.
+Until someone decides, nothing is written over it, and the tab's own version is
+set aside as a copy.
 
 Versions are never merged. One person cannot edit in two places at the same
 moment, and a wrong merge is harder to notice than a question.
@@ -231,7 +236,15 @@ would produce a second copy, and the offline cache would miss it.
 
 **The graph renders on every animation frame** while it settles. Anything it
 reads during a render has to be constant time. Its layout runs again only when
-the structure changes (`lib/graph-key.ts`), not when an object is renamed or the window is resized. For the latter, `fitToView` has to keep a stable identity, because the layout depends on it.
+the structure changes (`lib/graph-key.ts`), not when an object is renamed or the
+window is resized. For the latter, `fitToView` has to keep a stable identity,
+because the layout depends on it.
+
+The layout is worked out in short slices, so that the page keeps answering while
+a thousand objects find their place. The nodes and links are in `GraphScene`,
+which knows nothing about the view. Moving around and zooming therefore change
+one attribute instead of drawing everything again; keep it that way when you add
+something to a node.
 
 **Icons are listed one by one** in `lib/icon-set.ts`. Importing the full set
 would add about 150 KB to every page.
