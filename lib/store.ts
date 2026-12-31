@@ -222,7 +222,13 @@ function makeActivity(
 function hasUnexplainedLoss(mine: PalaceData, theirs: PalaceData): boolean {
   const newest = mine.activity.at(0);
   if (newest && !theirs.activity.some(({ id }) => id === newest.id)) {
-    return true;
+    // Fifty changes later it has simply dropped off the end of their log.
+    const oldest = theirs.activity.at(-1);
+    const droppedOff =
+      oldest !== undefined &&
+      theirs.activity.length >= ACTIVITY_CAP &&
+      Date.parse(newest.at) <= Date.parse(oldest.at);
+    if (!droppedOff) return true;
   }
 
   const targetsOf = (kind: ActivityKind) =>
@@ -273,7 +279,12 @@ function withActivity(
 }
 
 export const usePalaceStore = create<PalaceStore>((set, get) => {
-  const persist = persistence.schedule;
+  const persist = () => {
+    // What is stored then is a document this tab could not read. It stays until
+    // the reader has decided what becomes of it.
+    if (get().hydrationState === "error") return;
+    persistence.schedule();
+  };
 
   /**
    * Records the palace as it stands, then applies a change.
@@ -400,6 +411,14 @@ export const usePalaceStore = create<PalaceStore>((set, get) => {
       try {
         result = await adapter.load();
       } catch (error) {
+        // `load` has seen the document, so nothing else would stop a queued
+        // save from replacing it. This tab's own version is kept as well: it
+        // may be the only one left that can be read.
+        if (get().hydrationState === "ready") {
+          persistence.hold(flushPendingEdits);
+          void adapter.keepCopy(toPalaceData(get()));
+        }
+        persistence.cancel();
         set({
           hydrationState: "error",
           hydrationError:

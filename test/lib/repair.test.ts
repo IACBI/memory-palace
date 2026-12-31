@@ -70,6 +70,19 @@ describe("repairPalaceData", () => {
     expect(kinds(result)).toContain("orphan-object");
   });
 
+  it("puts the Unfiled room where no other room is", () => {
+    const { data } = repairPalaceData(
+      makePalaceData({
+        rooms: [makeRoom({ position: { x: 0, y: 0, w: 2, h: 2 } })],
+        objects: [makeObject({ roomId: "gone" })],
+      }),
+    );
+    const [first, unfiled] = data.rooms.map(({ position }) => position);
+    expect(
+      unfiled.x >= first.x + first.w || unfiled.y >= first.y + first.h,
+    ).toBe(true);
+  });
+
   it("creates only one Unfiled room for many orphans", () => {
     const objects = [
       makeObject({ roomId: "gone" }),

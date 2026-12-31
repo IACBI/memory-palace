@@ -227,4 +227,28 @@ describe("warming the cache", () => {
     await run("message", warm);
     expect(fetch.mock.calls.filter(([url]) => url === SCOPE)).toHaveLength(1);
   });
+
+  it("tries again when part of a page could not be fetched", async () => {
+    const { stored, fetch, run } = startWorker("safe-new", []);
+    const chunk = `${SCOPE}_next/static/chunks/graph.js`;
+    let online = false;
+    fetch.mockImplementation(async (url) => {
+      if (url !== chunk) return new Response(`<script src="${chunk}">`);
+      if (!online) throw new TypeError("Failed to fetch");
+      return new Response("code");
+    });
+
+    await run("message", warm);
+    expect([...stored.keys()]).not.toContain(`${SCOPE}__warmed`);
+
+    online = true;
+    await run("message", warm);
+    expect([...stored.keys()]).toContain(chunk);
+    expect([...stored.keys()]).toContain(`${SCOPE}__warmed`);
+
+    // And what is there already is not fetched again.
+    const asked = fetch.mock.calls.length;
+    await run("message", warm);
+    expect(fetch.mock.calls).toHaveLength(asked);
+  });
 });

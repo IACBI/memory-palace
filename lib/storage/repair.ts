@@ -1,4 +1,9 @@
-import { GRID_COLS, GRID_ROWS, MAX_GRID_ROWS } from "@/lib/layout";
+import {
+  findOpenSlot,
+  GRID_COLS,
+  GRID_ROWS,
+  MAX_GRID_ROWS,
+} from "@/lib/layout";
 import { newId } from "@/lib/id";
 import { isSafeHref } from "@/lib/storage/url";
 import type { PalaceData, Room } from "@/lib/types";
@@ -24,7 +29,7 @@ const ACTIVITY_CAP = 50;
 const clamp = (v: number, min: number, max: number) =>
   Math.min(max, Math.max(min, v));
 
-function makeUnfiledRoom(): Room {
+function makeUnfiledRoom(rooms: Room[]): Room {
   const now = new Date().toISOString();
   return {
     id: newId(),
@@ -32,7 +37,7 @@ function makeUnfiledRoom(): Room {
     description: "Objects whose room was missing from the imported file.",
     icon: "Archive",
     palette: "umber",
-    position: { x: 0, y: 0, w: 2, h: 2 },
+    position: findOpenSlot(rooms, 2, 2),
     createdAt: now,
     updatedAt: now,
   };
@@ -107,7 +112,7 @@ export function repairPalaceData(input: PalaceData): RepairResult {
 
     let roomId = remappedRoomIds.get(object.roomId) ?? object.roomId;
     if (!knownRoomIds.has(roomId)) {
-      unfiled ??= makeUnfiledRoom();
+      unfiled ??= makeUnfiledRoom(rooms);
       roomId = unfiled.id;
       repairs.push({
         kind: "orphan-object",
