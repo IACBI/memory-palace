@@ -1,6 +1,7 @@
-import { DEFAULT_SETTINGS } from "@/lib/settings";
+import { DEFAULT_SETTINGS, THEME_PAINT } from "@/lib/settings";
 import type {
   AccentKey,
+  PaintedTheme,
   PalaceSettings,
   TextSize,
   ThemeKey,
@@ -42,11 +43,11 @@ export function toDisplayPrefs(settings: PalaceSettings): DisplayPrefs {
 /**
  * Resolves `auto` against the operating system's own light/dark preference.
  *
- * Only ever `palace` or `parchment` comes out, because the stylesheet keys off
+ * `auto` itself never comes out, because the stylesheet keys off
  * a concrete theme: leaving `auto` on the element would mean writing every
  * token twice, once plainly and once inside a media query.
  */
-export function resolveTheme(theme: ThemeKey): "palace" | "parchment" {
+export function resolveTheme(theme: ThemeKey): PaintedTheme {
   if (theme !== "auto") return theme;
   if (typeof window === "undefined" || !window.matchMedia) return "palace";
   return window.matchMedia("(prefers-color-scheme: light)").matches
@@ -68,11 +69,53 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
+/** How long the veil may stay; its own animation is shorter. */
+const VEIL_MS = 600;
+
+/**
+ * Lays the old ground over the page, to be lifted off the new one.
+ *
+ * The attributes still change at once: only the eye is given time.
+ */
+function veil(ground: string): void {
+  const sheet = document.createElement("div");
+  sheet.className = "theme-veil";
+  sheet.setAttribute("aria-hidden", "true");
+  sheet.style.backgroundColor = ground;
+  document.body.append(sheet);
+  setTimeout(() => sheet.remove(), VEIL_MS);
+}
+
+const BAR_ID = "theme-bar";
+
+/**
+ * Colours the bar of a phone's browser, which otherwise follows the system.
+ *
+ * Next writes its own pair again on every navigation, so they are left alone. A
+ * browser takes the first tag that applies, and this one is kept first.
+ */
+function paintBar(ground: string): void {
+  let bar = document.getElementById(BAR_ID) as HTMLMetaElement | null;
+  if (!bar) {
+    bar = document.createElement("meta");
+    bar.id = BAR_ID;
+    bar.name = "theme-color";
+    document.head.prepend(bar);
+  }
+  bar.content = ground;
+}
+
 /** Applies preferences to `<html>` as data attributes the CSS themes read. */
 export function applyDisplayPrefs(prefs: DisplayPrefs): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.dataset.theme = resolveTheme(prefs.theme);
+  const theme = resolveTheme(prefs.theme);
+  const previous = root.dataset.theme;
+  if (previous && previous !== theme) {
+    veil(getComputedStyle(document.body).backgroundColor);
+  }
+  root.dataset.theme = theme;
+  paintBar(THEME_PAINT[theme].ground);
   root.dataset.accent = prefs.accent;
   root.dataset.textSize = prefs.textSize;
   root.dataset.reduceMotion = prefs.reduceMotion ? "true" : "false";

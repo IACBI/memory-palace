@@ -37,11 +37,16 @@ export function RoomDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (draft: RoomDraft) => void;
+  /**
+   * `changes` holds only the fields that were edited. The rest of a draft may
+   * be older than what another tab has saved since the dialog opened.
+   */
+  onSubmit: (draft: RoomDraft, changes: Partial<RoomDraft>) => void;
   initial?: RoomDraft;
   mode: "create" | "edit";
 }) {
   const [draft, setDraft] = useState<RoomDraft>(initial ?? EMPTY);
+  const [opened, setOpened] = useState<RoomDraft>(draft);
   const [wasOpen, setWasOpen] = useState(open);
   const nameRef = useRef<HTMLInputElement>(null);
   const nameId = useId();
@@ -52,12 +57,21 @@ export function RoomDialog({
   // Reset the draft each time the dialog transitions closed -> open.
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setDraft(initial ?? EMPTY);
+    if (open) {
+      setDraft(initial ?? EMPTY);
+      setOpened(initial ?? EMPTY);
+    }
   }
 
   const submit = () => {
     if (!draft.name.trim()) return;
-    onSubmit({ ...draft, name: draft.name.trim() });
+    const next = { ...draft, name: draft.name.trim() };
+    const changes = Object.fromEntries(
+      Object.entries(next).filter(
+        ([field, value]) => value !== opened[field as keyof RoomDraft],
+      ),
+    );
+    onSubmit(next, changes);
     onClose();
   };
 

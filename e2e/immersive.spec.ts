@@ -169,3 +169,16 @@ test("leaving a canvas route leaves fullscreen", async ({ page }) => {
   await expect(page).toHaveURL(/library/);
   await expectChrome(page, true);
 });
+
+test("turning a phone does not end full screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPalace(page, "./palace/");
+  await page.getByRole("button", { name: "Fill the screen" }).click();
+  await expectChrome(page, false);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(
+    page.getByRole("button", { name: "Leave fullscreen" }),
+  ).toBeVisible();
+  await expectChrome(page, false);
+});

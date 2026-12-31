@@ -16,7 +16,7 @@
  * path.
  */
 
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 let immersive = false;
 
@@ -57,17 +57,9 @@ export interface ImmersiveControls {
   exit: () => void;
 }
 
-/**
- * Reads and drives fullscreen mode.
- *
- * Leaving the canvas leaves the mode: the caller unmounting is the reader
- * navigating away, and landing on the library with no sidebar and no top bar
- * would be a dead end with nothing on screen explaining it.
- */
+/** Reads and drives fullscreen mode. */
 export function useImmersive(): ImmersiveControls {
   const value = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
-
-  useEffect(() => () => setImmersive(false), []);
 
   return {
     immersive: value,

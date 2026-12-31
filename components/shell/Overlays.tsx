@@ -71,6 +71,16 @@ class OverlayBoundary extends Component<
 }
 
 /**
+ * Whether the palace still waits for a decision: how to start, or what to do
+ * about one that cannot be read. There is nothing to search then, and an
+ * overlay would open behind that question, with the focus in it.
+ */
+function isUndecided(): boolean {
+  const { hydrationState } = usePalaceStore.getState();
+  return hydrationState === "first-run" || hydrationState === "error";
+}
+
+/**
  * Global behaviour and overlays, mounted once by `AppShell`.
  *
  * A client island so `AppShell` itself can stay a Server Component: every
@@ -112,6 +122,7 @@ export function Overlays() {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        if (isUndecided()) return;
         setPaletteOpen(!usePalaceStore.getState().commandPaletteOpen);
       }
     };
@@ -124,6 +135,7 @@ export function Overlays() {
     const onKey = (event: KeyboardEvent) => {
       if (!isHelpKey(event) || isEditingText(event.target)) return;
       event.preventDefault();
+      if (isUndecided()) return;
       useShortcutsStore.getState().toggleShortcuts();
     };
     window.addEventListener("keydown", onKey);

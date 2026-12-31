@@ -34,11 +34,15 @@ import { ConnectionLayer } from "@/components/room/ConnectionLayer";
 import { linkMidpoint, toPixels, type Point } from "@/lib/canvas-links";
 import { useElementSize } from "@/lib/hooks/use-element-size";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
+import { useDeleteObject } from "@/lib/hooks/use-delete-object";
 import { useDeleteRoom } from "@/lib/hooks/use-delete-room";
 import type { KnowledgeObject } from "@/lib/types";
 
 /** The header's buttons, which are icons where a row of labels would not fit. */
 const COMPACT_BUTTON = "compact:w-11 compact:px-0";
+
+/** How many cards the stagger runs over before the rest share a delay. */
+const STAGGER_CAP = 8;
 
 /**
  * Keyed by room: going from one room to another changes only the query string,
@@ -55,8 +59,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
   const rooms = usePalaceStore((s) => s.rooms);
   const allObjects = usePalaceStore((s) => s.objects);
   const createObject = usePalaceStore((s) => s.createObject);
-  const deleteObject = usePalaceStore((s) => s.deleteObject);
-  const restoreObject = usePalaceStore((s) => s.restoreObject);
+  const deleteObject = useDeleteObject();
   const updateRoom = usePalaceStore((s) => s.updateRoom);
   const deleteRoom = useDeleteRoom();
   const openObject = usePalaceStore((s) => s.openObject);
@@ -331,8 +334,8 @@ function RoomCanvas({ roomId }: { roomId: string }) {
     openObject(created.id);
   };
 
-  const handleEditRoom = (draft: RoomDraft) => {
-    updateRoom(room.id, draft);
+  const handleEditRoom = (draft: RoomDraft, changes: Partial<RoomDraft>) => {
+    updateRoom(room.id, changes);
     addToast({ message: `Saved "${draft.name}"`, variant: "success" });
   };
 
@@ -342,25 +345,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
   };
 
   const handleDeleteObject = () => {
-    if (!deleteObjTarget) return;
-    const snapshot = deleteObjTarget;
-    const related = connections.filter(
-      (c) => c.fromId === snapshot.id || c.toId === snapshot.id,
-    );
-    deleteObject(snapshot.id);
-    addToast({
-      message: `Removed "${snapshot.title}"`,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          if (restoreObject(snapshot, related)) return;
-          addToast({
-            message: `"${snapshot.title}" could not be restored — its room is gone.`,
-            variant: "error",
-          });
-        },
-      },
-    });
+    if (deleteObjTarget) deleteObject(deleteObjTarget.id);
   };
 
   return (
@@ -530,7 +515,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
               onSelect={setSelectedConnectionId}
             />
 
-            {objects.map((object) => (
+            {objects.map((object, index) => (
               <ObjectCard
                 key={object.id}
                 object={object}
@@ -539,6 +524,7 @@ function RoomCanvas({ roomId }: { roomId: string }) {
                 instructionsId={canvasHelpId}
                 linking={linkSource !== undefined}
                 isLinkSource={linkSourceId === object.id}
+                index={Math.min(index, STAGGER_CAP)}
                 onOpen={openObject}
                 onRequestDelete={setDeleteObjTarget}
                 onStartLink={startLink}

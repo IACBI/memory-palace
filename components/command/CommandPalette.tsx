@@ -35,10 +35,12 @@ import { byUpdatedDesc } from "@/lib/sort";
 import type { KnowledgeObject, PaletteKey, Room } from "@/lib/types";
 import { paletteColor, paletteTint } from "@/lib/palette";
 import { cn } from "@/lib/cn";
+import { roomHref } from "@/lib/room-href";
 import { RoomIcon } from "@/components/RoomIcon";
 import { Highlight } from "@/components/ui/Highlight";
 import { ObjectRow } from "@/components/objects/ObjectRow";
 import { Kbd } from "@/components/ui/Kbd";
+import { LeaveMotion } from "@/components/ui/LeaveMotion";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
 
@@ -219,12 +221,12 @@ export function CommandPalette() {
 
   const goToObject = (id: string, roomId: string) => {
     close();
-    router.push(`/room?r=${roomId}`);
+    router.push(roomHref(roomId));
     openObject(id);
   };
   const goToRoom = (id: string) => {
     close();
-    router.push(`/room?r=${id}`);
+    router.push(roomHref(id));
   };
   const navigate = (href: string) => {
     close();
@@ -275,7 +277,7 @@ export function CommandPalette() {
           position: { x: 45, y: 45 },
         });
         close();
-        router.push(`/room?r=${item.room.id}`);
+        router.push(roomHref(item.room.id));
         openObject(created.id);
         return;
       }
@@ -291,7 +293,7 @@ export function CommandPalette() {
               position: { x: 45, y: 45 },
             });
             close();
-            router.push(`/room?r=${room.id}`);
+            router.push(roomHref(room.id));
             openObject(created.id);
             return;
           }
@@ -448,9 +450,10 @@ export function CommandPalette() {
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[var(--z-toast)] flex items-start justify-center p-3 pt-[8vh] sm:p-4 sm:pt-[12vh]">
+    <div className="fixed inset-0 z-[var(--z-toast)] flex items-start justify-center p-3 pt-[8svh] sm:p-4 sm:pt-[12svh]">
+      <LeaveMotion />
       <div
-        className="motion-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
+        className="motion-fade-in absolute inset-0 bg-scrim"
         onClick={close}
         aria-hidden
       />
@@ -459,9 +462,9 @@ export function CommandPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="motion-dialog-in relative z-[var(--z-raised)] flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-overlay sm:max-h-[70vh]"
+        className="motion-dialog-in relative z-[var(--z-raised)] flex max-h-[80svh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-overlay sm:max-h-[70svh]"
       >
-        <div className="flex items-center gap-3 border-b border-border-hair px-4">
+        <div className="flex items-center gap-3 border-b border-border-hair px-4 transition-quiet focus-within:border-accent">
           <Search
             size={18}
             strokeWidth={1.75}
@@ -483,7 +486,7 @@ export function CommandPalette() {
             }}
             onKeyDown={onKeyDown}
             placeholder="Search the palace…"
-            className="w-full bg-transparent py-4 text-sm text-text placeholder:text-muted focus:outline-none"
+            className="w-full bg-transparent py-4 text-sm text-text placeholder:text-muted focus-visible:outline-none!"
             aria-label="Search"
             role="combobox"
             aria-expanded={items.length > 0}

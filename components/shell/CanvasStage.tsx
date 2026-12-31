@@ -1,3 +1,5 @@
+import { LeaveImmersive } from "@/components/shell/LeaveImmersive";
+
 /**
  * A route whose content *is* the canvas.
  *
@@ -23,6 +25,7 @@
 export function CanvasStage({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative h-[calc(100svh-var(--shell-header))] w-full overflow-hidden">
+      <LeaveImmersive />
       {children}
     </div>
   );

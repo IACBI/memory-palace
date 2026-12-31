@@ -43,7 +43,15 @@ export function TagInput({
     .slice(0, 6);
 
   return (
-    <div role="group" aria-labelledby={labelledBy}>
+    <div
+      role="group"
+      aria-labelledby={labelledBy}
+      // On the group, so that a suggestion can be reached with Tab before what
+      // has been typed is taken for a tag of its own.
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) add(draft);
+      }}
+    >
       <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-md border border-border-control bg-surface px-2 py-1.5 focus-within:border-accent-dim">
         {value.map((tag) => (
           <Tag key={tag} onRemove={() => remove(tag)}>
@@ -63,7 +71,6 @@ export function TagInput({
               remove(value[value.length - 1]);
             }
           }}
-          onBlur={() => add(draft)}
           placeholder={value.length === 0 ? "Add tags…" : ""}
           className="min-w-24 flex-1 bg-transparent px-1 py-1.5 text-sm text-text placeholder:text-muted focus:outline-none"
           aria-label="Add a tag"
@@ -75,10 +82,13 @@ export function TagInput({
             <button
               key={s}
               type="button"
-              // Keeps focus in the field, whose blur would otherwise add the
-              // half-typed word before the click adds the suggestion.
+              // Safari does not focus a button that is clicked, so focus would
+              // leave the group and add the half-typed word first.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => add(s)}
+              onClick={() => {
+                add(s);
+                inputRef.current?.focus();
+              }}
               className="h-8 rounded-full border border-border-hair bg-surface-2 px-3 text-2xs text-muted transition-quiet hover:border-border-strong hover:text-text"
             >
               + {s}

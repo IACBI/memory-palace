@@ -27,7 +27,7 @@ export interface LinkDraft {
  * individually tabbable would add tab stops without adding a single thing a
  * keyboard user could not already do.
  */
-export const ConnectionLayer = memo(function ConnectionLayer({
+export function ConnectionLayer({
   connections,
   objectsById,
   size,
@@ -53,10 +53,66 @@ export const ConnectionLayer = memo(function ConnectionLayer({
   return (
     <svg
       aria-hidden
-      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      className="appear-item pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      // After the first cards, which are what the curves join.
+      style={{ ["--i" as string]: 4 } as React.CSSProperties}
       viewBox={`0 0 ${size.width} ${size.height}`}
       preserveAspectRatio="none"
     >
+      <Curves
+        connections={connections}
+        objectsById={objectsById}
+        size={size}
+        colour={colour}
+        selectedId={selectedId}
+        onSelect={onSelect}
+      />
+
+      {draft ? (
+        <path
+          d={linkPath(draft.from, draft.to)}
+          fill="none"
+          stroke={colour}
+          strokeWidth={2}
+          strokeDasharray="5 5"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      ) : null}
+
+      {draft ? (
+        <circle
+          cx={draft.to.x}
+          cy={draft.to.y}
+          r={5}
+          fill={paletteTint(palette, "chip")}
+          stroke={colour}
+          strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
+        />
+      ) : null}
+    </svg>
+  );
+}
+
+/** Apart from the line being drawn, which moves with every pointer event. */
+const Curves = memo(function Curves({
+  connections,
+  objectsById,
+  size,
+  colour,
+  selectedId,
+  onSelect,
+}: {
+  connections: Connection[];
+  objectsById: Map<string, KnowledgeObject>;
+  size: CanvasSize;
+  colour: string;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+}) {
+  return (
+    <>
       {connections.map((connection) => {
         const from = objectsById.get(connection.fromId);
         const to = objectsById.get(connection.toId);
@@ -113,7 +169,8 @@ export const ConnectionLayer = memo(function ConnectionLayer({
               stroke={colour}
               strokeWidth={selected ? 2.5 : 1.5}
               strokeLinecap="round"
-              opacity={selected ? 1 : 0.55}
+              className="transition-quiet"
+              opacity={selected ? 1 : 0.6}
               vectorEffect="non-scaling-stroke"
             />
             {connection.label ? (
@@ -136,30 +193,6 @@ export const ConnectionLayer = memo(function ConnectionLayer({
           </g>
         );
       })}
-
-      {draft ? (
-        <path
-          d={linkPath(draft.from, draft.to)}
-          fill="none"
-          stroke={colour}
-          strokeWidth={2}
-          strokeDasharray="5 5"
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      ) : null}
-
-      {draft ? (
-        <circle
-          cx={draft.to.x}
-          cy={draft.to.y}
-          r={5}
-          fill={paletteTint(palette, "chip")}
-          stroke={colour}
-          strokeWidth={1.5}
-          vectorEffect="non-scaling-stroke"
-        />
-      ) : null}
-    </svg>
+    </>
   );
 });

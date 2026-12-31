@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectEditor } from "@/components/editor/ObjectEditor";
 import { EMPTY_HISTORY } from "@/lib/history";
@@ -85,5 +85,53 @@ describe("another tab saving under an open editor", () => {
     expect(localStorage.getItem(STORAGE_KEY)).toContain("Their room");
     const copies = backupKeys().map((key) => localStorage.getItem(key));
     expect(copies.join()).toContain("base plus my words");
+  });
+});
+
+describe("deleting from an editor", () => {
+  it("puts back the object as it was last, not as it was opened", async () => {
+    await adopt(
+      makePalaceData({
+        rooms: [room],
+        objects: [{ ...note, content: "newer words" }],
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const question = screen.getByRole("dialog", { name: "Delete object?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
+    expect(store().objects).toEqual([]);
+
+    act(() => useToastStore.getState().toasts[0].action!.onClick());
+    expect(store().objects[0].content).toBe("newer words");
+  });
+});
+
+describe("the tag field", () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>("Add a tag");
+
+  it("lets a suggestion be reached with Tab before adding what was typed", () => {
+    act(() => {
+      store().createObject({ roomId: room.id, type: "note", title: "Other" });
+      const other = store().objects.find(({ title }) => title === "Other")!;
+      store().updateObject(other.id, { tags: ["architecture"] });
+      store().openObject(note.id);
+    });
+    field().focus();
+    fireEvent.change(field(), { target: { value: "arch" } });
+
+    const suggestion = screen.getByRole("button", { name: "+ architecture" });
+    act(() => suggestion.focus());
+    fireEvent.click(suggestion);
+    expect(store().objects.find(({ id }) => id === note.id)!.tags).toEqual([
+      "architecture",
+    ]);
+  });
+
+  it("keeps a half-typed tag when Escape closes the editor", () => {
+    act(() => field().focus());
+    fireEvent.change(field(), { target: { value: "history" } });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(store().activeObjectId).toBeNull();
+    expect(store().objects[0].tags).toEqual(["history"]);
   });
 });

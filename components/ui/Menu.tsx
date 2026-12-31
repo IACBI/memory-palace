@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MoreVertical, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { LeaveMotion } from "@/components/ui/LeaveMotion";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
 import { useRovingTabIndex } from "@/lib/hooks/use-roving-tabindex";
 
@@ -168,6 +169,7 @@ export function Menu({
               className="motion-menu-in fixed z-[var(--z-toast)] w-40 overflow-hidden rounded-md border border-border-strong bg-surface shadow-overlay"
               style={place}
             >
+              <LeaveMotion />
               {items.map((item, index) => (
                 <button
                   key={item.label}

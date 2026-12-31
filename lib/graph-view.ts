@@ -11,8 +11,8 @@ export interface Transform {
  * old floor of 0.4, "Fit everything" left half of a thousand-node palace
  * outside the window.
  */
-export const MIN_ZOOM = 0.05;
-export const MAX_ZOOM = 3;
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 3;
 
 /** Closest that fitting zooms in, so three nodes do not fill the screen. */
 const MAX_FIT_ZOOM = 2;
@@ -22,11 +22,25 @@ export function clampZoom(k: number, max: number = MAX_ZOOM): number {
   return Math.min(max, Math.max(MIN_ZOOM, k));
 }
 
-/** The transform that centres every point on `centre` inside `view`. */
+/** Room taken from each side of the view by what floats over it. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * The transform that centres every point on `centre` inside `view`, or inside
+ * what `insets` leave of it.
+ */
 export function fitTransform(
   points: readonly { x?: number; y?: number }[],
   view: { w: number; h: number },
   centre: { x: number; y: number },
+  insets: Insets = NO_INSETS,
 ): Transform | null {
   if (points.length === 0) return null;
 
@@ -43,15 +57,15 @@ export function fitTransform(
 
   const k = clampZoom(
     Math.min(
-      view.w / (maxX - minX + FIT_PADDING * 2),
-      view.h / (maxY - minY + FIT_PADDING * 2),
+      (view.w - insets.left - insets.right) / (maxX - minX + FIT_PADDING * 2),
+      (view.h - insets.top - insets.bottom) / (maxY - minY + FIT_PADDING * 2),
     ),
     MAX_FIT_ZOOM,
   );
   return {
     k,
-    x: centre.x - ((minX + maxX) / 2) * k,
-    y: centre.y - ((minY + maxY) / 2) * k,
+    x: centre.x + (insets.left - insets.right) / 2 - ((minX + maxX) / 2) * k,
+    y: centre.y + (insets.top - insets.bottom) / 2 - ((minY + maxY) / 2) * k,
   };
 }
 

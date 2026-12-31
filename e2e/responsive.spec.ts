@@ -28,6 +28,8 @@ test.describe("touch targets", () => {
     const undersized = await page.evaluate((min) => {
       const bad: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>(".hit-area")) {
+        // Nothing can be hit outside the window, whatever its size.
+        el.scrollIntoView({ block: "center", behavior: "instant" });
         const box = el.getBoundingClientRect();
         if (box.width === 0) continue;
         const cx = box.left + box.width / 2;
@@ -52,6 +54,15 @@ test.describe("touch targets", () => {
     }, HIT_MIN);
 
     expect(undersized).toEqual([]);
+  });
+
+  test("a field keeps its height when its row becomes a column", async ({
+    page,
+  }) => {
+    await openPalace(page, "./");
+    await waitForAnimations(page);
+    const field = page.getByRole("textbox", { name: "New object title" });
+    expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 
   test("the primary controls are themselves at least 44px tall", async ({
@@ -177,4 +188,15 @@ test("the first press of a shortcut opens its overlay without a wait", async ({
   await expect(
     page.getByRole("dialog", { name: "Keyboard shortcuts" }),
   ).toBeVisible({ timeout: 3000 });
+});
+
+test("a drawer left open does not outlive the phone layout", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  await openPalace(page, "./palace/");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
 });

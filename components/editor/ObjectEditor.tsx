@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
 import { useSaveStatus } from "@/lib/persistence";
-import { useToastStore } from "@/lib/toast-store";
 import type { KnowledgeObject, ObjectType } from "@/lib/types";
 import { OBJECT_TYPE_META, OBJECT_TYPES } from "@/lib/object-meta";
 import { paletteColor } from "@/lib/palette";
@@ -23,10 +22,12 @@ import { Textarea } from "@/components/ui/Textarea";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
+import { LeaveMotion } from "@/components/ui/LeaveMotion";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { TagInput } from "./TagInput";
 import { RelationshipPicker } from "./RelationshipPicker";
 import { useDebouncedCommit } from "@/lib/hooks/use-debounced-commit";
+import { useDeleteObject } from "@/lib/hooks/use-delete-object";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { normaliseHref } from "@/lib/storage/url";
@@ -73,14 +74,12 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
   const rooms = usePalaceStore((s) => s.rooms);
   const connections = usePalaceStore((s) => s.connections);
   const updateObject = usePalaceStore((s) => s.updateObject);
-  const deleteObject = usePalaceStore((s) => s.deleteObject);
-  const restoreObject = usePalaceStore((s) => s.restoreObject);
+  const deleteObject = useDeleteObject();
   const togglePin = usePalaceStore((s) => s.togglePin);
   const addConnection = usePalaceStore((s) => s.addConnection);
   const removeConnection = usePalaceStore((s) => s.removeConnection);
   const openObject = usePalaceStore((s) => s.openObject);
   const closeObject = usePalaceStore((s) => s.closeObject);
-  const addToast = useToastStore((s) => s.addToast);
   const onDisk = useSaveStatus((s) => s.status === "saved");
 
   const object = objects.find((o) => o.id === objectId) ?? null;
@@ -195,6 +194,11 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
   );
 
   const closePanel = useCallback(() => {
+    // A half-typed tag is added when its field loses focus, which a field that
+    // is taken away never does.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     text.flush();
     closeObject();
   }, [text, closeObject]);
@@ -233,46 +237,34 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
   const allTags = Array.from(new Set(objects.flatMap((o) => o.tags))).sort();
 
   const handleDelete = () => {
-    const snapshot = object;
-    const related = connections.filter(
-      (c) => c.fromId === object.id || c.toId === object.id,
-    );
+    text.flush();
     deleteObject(object.id);
     closeObject();
-    addToast({
-      message: `Removed "${snapshot.title}"`,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          if (restoreObject(snapshot, related)) return;
-          addToast({
-            message: `"${snapshot.title}" can't come back — its room has been deleted.`,
-            variant: "error",
-          });
-        },
-      },
-    });
   };
 
   return (
     <>
       {/* Backdrop — dims on mobile, click closes everywhere */}
       <div
-        className="motion-fade-in fixed inset-0 z-[var(--z-overlay)] bg-black/50 md:bg-black/20"
+        className="motion-fade-in fixed inset-0 z-[var(--z-overlay)] bg-scrim md:opacity-50"
         onClick={closePanel}
         aria-hidden
-      />
+      >
+        <LeaveMotion />
+      </div>
 
       <aside
         ref={panelRef}
         role="dialog"
         aria-modal="true"
+        data-undo-inside
         aria-label={`Edit ${object.title || "object"}`}
         className="motion-slide-over-in fixed top-0 right-0 z-[var(--z-overlay)] flex h-full w-full flex-col border-l border-border-strong bg-surface sm:max-w-105"
         style={{
-          boxShadow: `inset 4px 0 0 0 ${accent}, -24px 0 80px -24px rgba(0,0,0,0.8)`,
+          boxShadow: `inset 3px 0 0 0 ${accent}, var(--palace-shadow-overlay)`,
         }}
       >
+        <LeaveMotion />
         <div className="flex items-center justify-between gap-2 border-b border-border-hair px-4 py-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2 text-xs text-muted">
             {room ? (
@@ -289,7 +281,7 @@ function ObjectEditorPanel({ objectId }: { objectId: string }) {
             )}
             <span
               className={cn(
-                "ml-2 inline-flex shrink-0 items-center gap-1 text-accent transition-opacity duration-300",
+                "ml-2 inline-flex shrink-0 items-center gap-1 text-accent transition-quiet",
                 saved && onDisk ? "opacity-100" : "opacity-0",
               )}
               aria-hidden

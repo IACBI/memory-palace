@@ -21,7 +21,11 @@ export const metadata: Metadata = {
 export default function GraphPage() {
   return (
     <CanvasStage>
-      <div className="pointer-events-none absolute top-0 left-0 z-[var(--z-raised)] max-w-sm p-4 sm:p-6">
+      {/* `GraphView` measures this, to frame the graph below it. */}
+      <div
+        id="graph-title"
+        className="pointer-events-none absolute top-0 left-0 z-[var(--z-raised)] max-w-sm px-4 pt-4 sm:px-6 sm:pt-5"
+      >
         <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-text sm:text-3xl">
           Graph
         </h1>

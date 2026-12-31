@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FloorPlan } from "@/components/palace/FloorPlan";
 import { RoomDialog, type RoomDraft } from "@/components/palace/RoomDialog";
 import { PalaceSkeleton } from "@/components/skeletons/RouteSkeletons";
-import { ImmersiveToggle } from "@/components/shell/ImmersiveToggle";
+import { PlanFullscreen } from "@/app/palace/PlanFullscreen";
 import { useDeleteRoom } from "@/lib/hooks/use-delete-room";
 import { findOpenSlot } from "@/lib/layout";
 import type { Room } from "@/lib/types";
@@ -90,9 +90,16 @@ export function PalaceBody() {
     if (newRoomRequested) clearNewRoomRequest();
   };
 
-  const handleSubmit = (draft: RoomDraft) => {
+  const handleSubmit = (draft: RoomDraft, changes: Partial<RoomDraft>) => {
     if (editRoom) {
-      updateRoom(editRoom.id, draft);
+      if (!rooms.some((room) => room.id === editRoom.id)) {
+        addToast({
+          message: `"${editRoom.name}" has been deleted in another tab.`,
+          variant: "error",
+        });
+        return;
+      }
+      updateRoom(editRoom.id, changes);
       addToast({ message: `Saved "${draft.name}"`, variant: "success" });
     } else {
       const position = findOpenSlot(rooms, NEW_ROOM_W, NEW_ROOM_H);
@@ -131,9 +138,7 @@ export function PalaceBody() {
         />
       )}
 
-      <div className="absolute right-3 bottom-3 z-[var(--z-raised)] rounded-md border border-border-hair bg-surface/90 p-1 backdrop-blur-md">
-        <ImmersiveToggle />
-      </div>
+      <PlanFullscreen place="corner" />
 
       <RoomDialog
         open={dialogOpen}

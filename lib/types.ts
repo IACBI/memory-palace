@@ -26,11 +26,22 @@ export type AccentKey = (typeof ACCENT_KEYS)[number];
 /**
  * Surface theme.
  *
- * `palace` is the lamplit dark original; `parchment` is a light theme with
- * its own identity rather than an inversion of it. `auto` follows the system.
+ * Three dark ones, then three light ones; none is an inversion of another.
+ * `auto` follows the system between `palace` and `parchment`. Saved in every
+ * palace, so a key can be added but never renamed.
  */
-export const THEME_KEYS = ["auto", "palace", "parchment"] as const;
+export const THEME_KEYS = [
+  "auto",
+  "palace",
+  "observatory",
+  "grove",
+  "parchment",
+  "porcelain",
+  "blossom",
+] as const;
 export type ThemeKey = (typeof THEME_KEYS)[number];
+/** A theme the stylesheet knows, which `auto` is not. */
+export type PaintedTheme = Exclude<ThemeKey, "auto">;
 
 /** Reading-size preference, applied as a root font-size scale. */
 export const TEXT_SIZE_KEYS = ["small", "medium", "large"] as const;

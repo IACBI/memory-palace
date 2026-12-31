@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ACCENT_KEYS, PALETTE_KEYS } from "@/lib/types";
+import { accentPaint, THEME_PAINT } from "@/lib/settings";
+import { ACCENT_KEYS, PALETTE_KEYS, THEME_KEYS } from "@/lib/types";
+import type { AccentKey, PaintedTheme } from "@/lib/types";
 import { REPO_ROOT } from "../helpers";
 
 /**
- * Contrast is checked against the stylesheet itself, in both themes.
+ * Contrast is checked against the stylesheet itself, in every theme.
  *
  * The alternative — eyeballing a light theme and shipping it — is how a
  * perfectly pleasant-looking palette turns out to fail on the one pairing
@@ -61,21 +63,28 @@ function contrast(a: Rgb, b: Rgb): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+/** Every rule without nested ones, in source order, as selectors and body. */
+const RULES = [
+  ...CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g),
+].map(([, selectors, body]) => ({
+  selectors: selectors.split(",").map((one) => one.trim()),
+  body,
+}));
+
 /**
- * Reads the custom properties declared in one selector block.
+ * Reads the custom properties of the first rule a selector appears in, alone or
+ * in a list.
  *
  * A deliberately small parser rather than a CSS library: it only has to
  * understand the handful of `--name: value;` lines this stylesheet writes, and
  * a dependency here would be a dependency in the thing doing the verifying.
  */
 function tokensIn(selector: string): Record<string, string> {
-  const start = CSS.indexOf(`${selector} {`);
-  if (start === -1) throw new Error(`No block for ${selector}`);
-  const end = CSS.indexOf("}", start);
-  const block = CSS.slice(start, end);
+  const rule = RULES.find(({ selectors }) => selectors.includes(selector));
+  if (!rule) throw new Error(`No block for ${selector}`);
 
   const tokens: Record<string, string> = {};
-  for (const [, name, value] of block.matchAll(
+  for (const [, name, value] of rule.body.matchAll(
     /(--[a-z0-9-]+)\s*:\s*([^;]+);/gi,
   )) {
     tokens[name] = value.trim();
@@ -84,16 +93,39 @@ function tokensIn(selector: string): Record<string, string> {
 }
 
 interface Theme {
-  name: string;
+  name: PaintedTheme;
   tokens: Record<string, string>;
 }
 
+const PAINTED = THEME_KEYS.filter((key) => key !== "auto");
 const PALACE: Theme = { name: "palace", tokens: tokensIn(":root") };
-const PARCHMENT: Theme = {
-  name: "parchment",
-  tokens: { ...PALACE.tokens, ...tokensIn(':root[data-theme="parchment"]') },
-};
-const THEMES = [PALACE, PARCHMENT];
+const THEMES: Theme[] = PAINTED.map((name) =>
+  name === "palace"
+    ? PALACE
+    : {
+        name,
+        tokens: {
+          ...PALACE.tokens,
+          ...tokensIn(`:root[data-theme="${name}"]`),
+        },
+      },
+);
+
+/** A theme's tokens with an accent chosen, as the cascade resolves them. */
+function withAccent({ name, tokens }: Theme, accent: AccentKey): Theme {
+  if (accent === "brass") return { name, tokens };
+  return {
+    name,
+    tokens: {
+      ...tokens,
+      ...tokensIn(
+        THEME_PAINT[name].light
+          ? `:root[data-theme="${name}"][data-accent="${accent}"]`
+          : `:root[data-accent="${accent}"]`,
+      ),
+    },
+  };
+}
 
 /** Resolves a token to an opaque colour, compositing over `base` if needed. */
 function colour(theme: Theme, name: string, base: Rgb): Rgb {
@@ -128,29 +160,56 @@ describe.each(THEMES)("$name theme", (theme) => {
     const muted = colour(theme, "--palace-muted", surface);
     expect(contrast(muted, base)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(muted, surface)).toBeGreaterThanOrEqual(4.5);
+    // Tags and key caps are muted text on the second surface.
+    expect(contrast(muted, surface2)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("carries a button label on every accent", () => {
     const onAccent = colour(theme, "--palace-on-accent", surface);
     for (const accent of ACCENT_KEYS) {
-      const block =
-        accent === "brass"
-          ? theme.tokens
-          : {
-              ...theme.tokens,
-              ...tokensIn(
-                theme.name === "parchment"
-                  ? `:root[data-theme="parchment"][data-accent="${accent}"]`
-                  : `:root[data-accent="${accent}"]`,
-              ),
-            };
       for (const state of ["--palace-accent", "--palace-accent-hover"]) {
-        const fill = colour({ ...theme, tokens: block }, state, surface);
+        const fill = colour(withAccent(theme, accent), state, surface);
         expect(
           contrast(onAccent, fill),
           `${accent} ${state} in ${theme.name}`,
         ).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  it("carries text set in the accent on every surface", () => {
+    for (const accent of ACCENT_KEYS) {
+      const text = colour(withAccent(theme, accent), "--palace-accent", base);
+      for (const [label, ground] of [
+        ["base", base],
+        ["surface", surface],
+        ["surface-2", surface2],
+      ] as const) {
+        expect(
+          contrast(text, ground),
+          `${accent} on ${label}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("is shown in Settings in the colours it has", () => {
+    const paint = THEME_PAINT[theme.name];
+    expect(paint).toMatchObject({
+      ground: theme.tokens["--palace-base"],
+      surface: theme.tokens["--palace-surface"],
+      text: theme.tokens["--palace-text"],
+      accent: theme.tokens["--palace-accent"],
+    });
+    for (const accent of ACCENT_KEYS) {
+      const { swatch, on } = accentPaint(accent, theme.name);
+      expect(swatch, accent).toBe(
+        withAccent(theme, accent).tokens["--palace-accent"],
+      );
+      expect(
+        contrast(parseColour(on)!, parseColour(swatch)!),
+        `the tick on ${accent}`,
+      ).toBeGreaterThanOrEqual(3);
     }
   });
 
@@ -187,15 +246,18 @@ describe.each(THEMES)("$name theme", (theme) => {
 });
 
 describe("theme completeness", () => {
-  it("parchment redefines every colour token the palace theme declares", () => {
-    const parchment = tokensIn(':root[data-theme="parchment"]');
-    const missing = Object.keys(PALACE.tokens).filter(
-      (name) =>
-        (name.startsWith("--palace-") || name.startsWith("--palette-")) &&
-        !(name in parchment),
-    );
-    // A token left behind inherits a value tuned for near-black, which is how
-    // one stray dark-on-dark element ends up invisible on paper.
-    expect(missing).toEqual([]);
-  });
+  it.each(PAINTED.filter((name) => name !== "palace"))(
+    "%s redefines every colour token the palace theme declares",
+    (name) => {
+      const own = tokensIn(`:root[data-theme="${name}"]`);
+      const missing = Object.keys(PALACE.tokens).filter(
+        (token) =>
+          (token.startsWith("--palace-") || token.startsWith("--palette-")) &&
+          !(token in own),
+      );
+      // A token left behind inherits a value tuned for near-black, which is how
+      // one stray dark-on-dark element ends up invisible on paper.
+      expect(missing).toEqual([]);
+    },
+  );
 });

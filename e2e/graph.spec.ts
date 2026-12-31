@@ -102,3 +102,61 @@ test("Fit brings the view back after zooming away", async ({ page }) => {
   }, GRAPH);
   expect(outside).toBe(0);
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
+  test(`nothing floats over a node at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openPalace(page, "./graph/");
+    await settled(page);
+
+    const covered = () =>
+      page.evaluate((selector) => {
+        const over = [
+          document.getElementById("graph-title")!,
+          document.querySelector('aside[aria-label="Rooms"]')!,
+          document.querySelector('button[aria-label="Zoom in"]')!
+            .parentElement!,
+        ].map((element) => element.getBoundingClientRect());
+        return [...document.querySelectorAll(`${selector} circle`)].filter(
+          (circle) => {
+            const box = circle.getBoundingClientRect();
+            const x = box.left + box.width / 2;
+            const y = box.top + box.height / 2;
+            return over.some(
+              (r) => x > r.left && x < r.right && y > r.top && y < r.bottom,
+            );
+          },
+        ).length;
+      }, GRAPH);
+    await expect.poll(covered).toBe(0);
+  });
+}
+
+test("the view stays where the reader puts it while the graph settles", async ({
+  page,
+}) => {
+  await openPalace(page, "./graph/");
+  const scene = page.locator(`${GRAPH} > g`);
+  await page.locator(`${GRAPH} [role="option"]`).first().waitFor();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  const chosen = await scene.getAttribute("transform");
+  // Longer than the layout takes to come to rest, which used to refit it.
+  await page.waitForTimeout(2500);
+  expect(await scene.getAttribute("transform")).toBe(chosen);
+});
+
+test("only the main button opens an object", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openPalace(page, "./graph/");
+  await settled(page);
+  // The circle: a named node's middle is between it and its label.
+  const node = page.locator(`${GRAPH} [role="option"] circle`).first();
+  await node.click({ button: "right", force: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await node.click({ force: true });
+  await expect(page.getByRole("dialog")).toBeVisible();
+});

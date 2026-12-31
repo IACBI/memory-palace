@@ -125,3 +125,23 @@ test("an undone change survives being redone after a reload", async ({
     page.getByRole("link", { name: "Open Persisted undo" }),
   ).toBeHidden();
 });
+
+test("undo leaves the page behind a dialog alone", async ({ page }) => {
+  await openPalace(page, "./palace/");
+  await page.getByRole("button", { name: "Add room" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Attic");
+  await dialog.getByRole("button", { name: "Create room" }).click();
+  const attic = page.getByRole("link", { name: /^Open Attic/ });
+  await expect(attic).toBeVisible();
+
+  await page.getByRole("button", { name: "Add room" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(attic).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(attic).toHaveCount(0);
+});

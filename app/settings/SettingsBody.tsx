@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Check, Download, Upload, RotateCcw, Trash2 } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
 import { useHydrated } from "@/lib/hooks/use-hydrated";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { useRovingTabIndex } from "@/lib/hooks/use-roving-tabindex";
 import { SettingsSkeleton } from "@/components/skeletons/RouteSkeletons";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +13,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Kbd } from "@/components/ui/Kbd";
 import { ShortcutList } from "@/components/shortcuts/ShortcutList";
 import { InstallApp } from "@/components/settings/InstallApp";
+import { ThemePicker } from "@/components/settings/ThemePicker";
 import { Switch } from "@/components/ui/Switch";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { cn } from "@/lib/cn";
@@ -23,12 +25,12 @@ import {
 import { downloadStored, downloadText } from "@/lib/storage/download";
 import {
   ACCENTS,
-  ACCENT_META,
+  accentPaint,
   TEXT_SIZES,
   TEXT_SIZE_META,
-  THEMES,
   THEME_META,
 } from "@/lib/settings";
+import { resolveTheme } from "@/lib/prefs";
 import { toast } from "@/lib/toast-store";
 
 /**
@@ -47,7 +49,7 @@ const MAX_CONNECTIONS = 50_000;
 
 const PANEL = "rounded-lg border border-border-hair bg-surface";
 const SEGMENTED =
-  "flex items-center gap-1 rounded-md border border-border-hair bg-surface-2/50 p-1";
+  "flex items-center gap-1 rounded-md border border-border-hair bg-ground p-1";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -70,25 +72,22 @@ export function SettingsBody() {
   const activity = usePalaceStore((s) => s.activity);
 
   // A radiogroup is one tab stop with arrow keys between the options, not one
-  // tab stop per option. Both groups were the latter.
-  const themeItem = useRovingTabIndex(
-    THEMES.length,
-    Math.max(0, THEMES.indexOf(settings.theme)),
-    (index) => updateSettings({ theme: THEMES[index] }),
-    { orientation: "horizontal" },
-  );
+  // tab stop per option.
   const accentItem = useRovingTabIndex(
     ACCENTS.length,
     Math.max(0, ACCENTS.indexOf(settings.accent)),
     (index) => updateSettings({ accent: ACCENTS[index] }),
-    { orientation: "horizontal" },
   );
   const textSizeItem = useRovingTabIndex(
     TEXT_SIZES.length,
     Math.max(0, TEXT_SIZES.indexOf(settings.textSize)),
     (index) => updateSettings({ textSize: TEXT_SIZES[index] }),
-    { orientation: "horizontal" },
   );
+
+  // Only to render again when the system changes: under Auto, the colours the
+  // accents are shown in change with it.
+  useMediaQuery("(prefers-color-scheme: light)");
+  const painted = resolveTheme(settings.theme);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<SalvageResult | null>(
@@ -213,36 +212,17 @@ export function SettingsBody() {
       <section className="mt-8 space-y-3">
         <SectionLabel>Appearance</SectionLabel>
         <div className={cn("divide-y divide-border-hair", PANEL)}>
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-5">
+          <div className="space-y-4 px-4 py-4 sm:px-5">
             <div>
               <div className="text-sm text-text">Theme</div>
               <div className="text-xs text-muted">
                 {THEME_META[settings.theme].hint}.
               </div>
             </div>
-            <div role="radiogroup" aria-label="Theme" className={SEGMENTED}>
-              {THEMES.map((theme) => {
-                const active = settings.theme === theme;
-                return (
-                  <button
-                    key={theme}
-                    type="button"
-                    role="radio"
-                    {...themeItem(THEMES.indexOf(theme))}
-                    aria-checked={active}
-                    onClick={() => updateSettings({ theme })}
-                    className={cn(
-                      "h-9 rounded-sm px-3 text-sm transition-quiet",
-                      active
-                        ? "bg-surface-2 text-text"
-                        : "text-muted hover:text-text",
-                    )}
-                  >
-                    {THEME_META[theme].label}
-                  </button>
-                );
-              })}
-            </div>
+            <ThemePicker
+              value={settings.theme}
+              onChange={(theme) => updateSettings({ theme })}
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-5">
@@ -258,7 +238,7 @@ export function SettingsBody() {
               className="flex items-center gap-2.5"
             >
               {ACCENTS.map((key) => {
-                const meta = ACCENT_META[key];
+                const { label, swatch, on } = accentPaint(key, painted);
                 const active = settings.accent === key;
                 return (
                   <button
@@ -267,8 +247,8 @@ export function SettingsBody() {
                     role="radio"
                     {...accentItem(ACCENTS.indexOf(key))}
                     aria-checked={active}
-                    aria-label={meta.label}
-                    title={meta.label}
+                    aria-label={label}
+                    title={label}
                     onClick={() => updateSettings({ accent: key })}
                     className="flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
                   >
@@ -280,23 +260,17 @@ export function SettingsBody() {
                       two swatches selected the wrong accent.
                     */}
                     <span
-                      className="flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110"
+                      className="flex h-8 w-8 items-center justify-center rounded-full transition-lift hover:scale-110"
                       style={{
-                        backgroundColor: meta.swatch,
+                        backgroundColor: swatch,
                         boxShadow: active
-                          ? `0 0 0 2px var(--palace-surface), 0 0 0 4px ${meta.swatch}`
+                          ? `0 0 0 2px var(--palace-surface), 0 0 0 4px ${swatch}`
                           : undefined,
                       }}
                       aria-hidden
                     >
                       {active ? (
-                        // A literal, for the same reason `meta.swatch` is one:
-                        // these dots always paint the *dark* theme's accent
-                        // values, so the tick has to contrast against those
-                        // rather than against the current theme. Using
-                        // `--palace-on-accent` here put a near-white tick on
-                        // pale gold as soon as Parchment was selected.
-                        <Check size={16} strokeWidth={2.5} color="#17130d" />
+                        <Check size={16} strokeWidth={2.5} color={on} />
                       ) : null}
                     </span>
                   </button>
@@ -326,7 +300,7 @@ export function SettingsBody() {
                     className={cn(
                       "h-9 rounded-sm px-3 text-sm transition-quiet",
                       active
-                        ? "bg-surface-2 text-text"
+                        ? "bg-surface-2 text-text shadow-raise"
                         : "text-muted hover:text-text",
                     )}
                   >

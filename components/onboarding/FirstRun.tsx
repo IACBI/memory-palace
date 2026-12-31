@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { Compass, Sparkles } from "lucide-react";
 import { usePalaceStore } from "@/lib/store";
 import { Kbd } from "@/components/ui/Kbd";
+import { LeaveMotion } from "@/components/ui/LeaveMotion";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 
 /**
@@ -34,8 +35,9 @@ export function FirstRun() {
     // fit off both ends, and nothing scrolls back to the top one.
     <div
       ref={trapRef}
-      className="fixed inset-0 z-[var(--z-toast)] flex overflow-y-auto bg-ground/95 px-5 py-10 backdrop-blur-sm"
+      className="fixed inset-0 z-[var(--z-toast)] flex overflow-y-auto bg-ground/97 px-5 py-10"
     >
+      <LeaveMotion />
       <div
         ref={panelRef}
         tabIndex={-1}

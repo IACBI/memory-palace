@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CanvasStage } from "@/components/shell/CanvasStage";
 import { ArrangeButton } from "@/app/palace/ArrangeButton";
 import { NewRoomButton } from "@/app/palace/NewRoomButton";
+import { PlanFullscreen } from "@/app/palace/PlanFullscreen";
 import { PalaceBody } from "@/app/palace/PalaceBody";
 
 export const metadata: Metadata = {
@@ -28,7 +29,7 @@ export default function PalacePage() {
       <div className="flex h-full flex-col">
         <div
           id="palace-header"
-          className="pointer-events-none relative z-[var(--z-raised)] flex min-h-20 shrink-0 items-start justify-between gap-3 bg-linear-to-b from-ground from-[calc(100%-0.5rem)] to-transparent px-4 pt-4 pb-2 max-sm:items-center sm:min-h-24 sm:px-6 sm:pt-5 sm:pb-0"
+          className="pointer-events-none relative z-[var(--z-raised)] flex min-h-20 shrink-0 items-start justify-between gap-3 bg-linear-to-b from-ground from-[calc(100%-0.5rem)] to-transparent px-4 pt-4 pb-2 max-sm:items-center sm:px-6 sm:pt-5 sm:pb-5"
         >
           <div className="min-w-0">
             {/* Smaller than other titles on a phone, to share one row with both
@@ -41,6 +42,7 @@ export default function PalacePage() {
             </p>
           </div>
           <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+            <PlanFullscreen place="header" />
             <ArrangeButton />
             <NewRoomButton />
           </div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect } from "react";
 import { X } from "lucide-react";
 import { useToastStore, type Toast } from "@/lib/toast-store";
 import { IconButton } from "./IconButton";
+import { LeaveMotion } from "./LeaveMotion";
 
 const VARIANT_ACCENT: Record<Toast["variant"], string> = {
   default: "var(--palace-accent)",
@@ -34,6 +35,7 @@ function ToastRow({ toast }: { toast: Toast }) {
         borderLeftWidth: 3,
       }}
     >
+      <LeaveMotion />
       <span className="flex-1 py-1 text-sm text-text">{toast.message}</span>
       {toast.action ? (
         <button
