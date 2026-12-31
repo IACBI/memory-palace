@@ -7,6 +7,7 @@ import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
 import { cn } from "@/lib/cn";
 import { IconButton } from "./IconButton";
+import { LeaveMotion } from "./LeaveMotion";
 
 export function Dialog({
   open,
@@ -40,8 +41,9 @@ export function Dialog({
     // Ends flush with the bottom on a phone and centres from `sm` up: a
     // centred dialog on a short viewport puts its actions under the keyboard.
     <div className="fixed inset-0 z-[var(--z-overlay)] flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <LeaveMotion />
       <div
-        className="motion-fade-in absolute inset-0 bg-black/70 backdrop-blur-[3px]"
+        className="motion-fade-in absolute inset-0 bg-scrim"
         onClick={onClose}
         aria-hidden
       />
@@ -52,7 +54,7 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         className={cn(
-          "motion-dialog-in relative z-[var(--z-raised)] max-h-[92vh] w-full overflow-y-auto rounded-t-xl border border-border-strong bg-surface p-5 shadow-overlay sm:rounded-xl sm:p-7",
+          "motion-dialog-in relative z-[var(--z-raised)] max-h-[92svh] w-full overflow-y-auto rounded-t-xl border border-border-strong bg-surface p-5 shadow-overlay sm:rounded-xl sm:p-7",
           size === "lg" ? "sm:max-w-2xl" : "sm:max-w-md",
         )}
       >
@@ -81,7 +83,7 @@ export function Dialog({
         <div
           className={cn(
             "mt-5",
-            size === "lg" && "max-h-[60vh] overflow-y-auto pr-1",
+            size === "lg" && "max-h-[60svh] overflow-y-auto pr-1",
           )}
           {...(size === "lg"
             ? { tabIndex: 0, role: "group", "aria-labelledby": titleId }

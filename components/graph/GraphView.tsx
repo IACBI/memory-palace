@@ -19,49 +19,70 @@ import {
   forceX,
   forceY,
   type Simulation,
-  type SimulationNodeDatum,
-  type SimulationLinkDatum,
 } from "d3-force";
 import { Maximize, Minus, Plus } from "lucide-react";
-import { SectionLabel } from "@/components/ui/SectionLabel";
 import { usePalaceStore } from "@/lib/store";
 import { graphSignature } from "@/lib/graph-key";
-import {
-  collisionRadius,
-  hubCount,
-  hubIds,
-  nodeRadius,
-} from "@/lib/graph-metrics";
+import { collisionRadius, hubCount, hubIds } from "@/lib/graph-metrics";
 import {
   clampZoom,
   fitTransform,
+  type Insets,
   stepAround,
   type Transform,
 } from "@/lib/graph-view";
-import { linkPath } from "@/lib/canvas-links";
 import { hasCommandModifier } from "@/lib/shortcuts";
 import { prefersReducedMotion } from "@/lib/prefs";
 import { paletteColor } from "@/lib/palette";
 import { cn } from "@/lib/cn";
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  EASED_NODES,
+  type GLink,
+  type GNode,
+  GraphScene,
+} from "@/components/graph/GraphScene";
 import { ImmersiveToggle } from "@/components/shell/ImmersiveToggle";
 import type { KnowledgeObject, Room } from "@/lib/types";
 
 const WIDTH = 960;
 const HEIGHT = 640;
 
+/** Size of a label in screen pixels, whatever the zoom. */
+const LABEL_SIZE = 12.5;
+
+/** The line of help along the bottom of the canvas. */
+const HELP_HEIGHT = 32;
+
+/** The zoom buttons in the corner. The room filter is wider, where it is one. */
+const ZOOM_WIDTH = 64;
+
+/**
+ * What the title and the room filter take from the canvas. The filter is a
+ * column at the right on a wide window, and a strip under the title on a phone.
+ */
+function insetsOf(canvas: DOMRect, title?: DOMRect, rooms?: DOMRect): Insets {
+  const strip = rooms && rooms.width > canvas.width / 2;
+  const top = Math.max(title?.bottom ?? 0, strip ? rooms.bottom : 0);
+  return {
+    top: Math.max(0, Math.min(top - canvas.top, canvas.height / 4)),
+    right:
+      rooms && !strip
+        ? Math.min(canvas.right - rooms.left, canvas.width / 3)
+        : ZOOM_WIDTH,
+    bottom: HELP_HEIGHT,
+    left: 0,
+  };
+}
+
+/** Steps a large graph is laid out in; its shape hardly changes after these. */
+const LARGE_TICKS = 120;
+
+/** Longest the layout may hold the page before letting it breathe, in ms. */
+const SLICE_MS = 24;
+
 /** px before a press on a node becomes a drag, as on a room's cards. */
 const DRAG_THRESHOLD = 4;
-
-interface GNode extends SimulationNodeDatum {
-  id: string;
-  degree: number;
-}
-
-interface GLink extends SimulationLinkDatum<GNode> {
-  id: string;
-  label?: string;
-}
 
 export function GraphView({
   objects,
@@ -75,9 +96,11 @@ export function GraphView({
   const openObject = usePalaceStore((s) => s.openObject);
 
   const svgRef = useRef<SVGSVGElement>(null);
+  const roomsRef = useRef<HTMLElement>(null);
   const nodesRef = useRef<GNode[]>([]);
   const simRef = useRef<Simulation<GNode, GLink> | null>(null);
   const roamRef = useRef<{
+    pointerId: number;
     startX: number;
     startY: number;
     ox: number;
@@ -90,6 +113,8 @@ export function GraphView({
     moved: boolean;
   } | null>(null);
   const rafRef = useRef<number | null>(null);
+  /** Set once the reader has moved the view, which is then theirs. */
+  const steeredRef = useRef(false);
   const helpId = useId();
   const nodeIdPrefix = useId();
 
@@ -99,6 +124,7 @@ export function GraphView({
   });
   const [hovered, setHovered] = useState<string | null>(null);
   const [cursorId, setCursorId] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
   /** The node whose connections ↑ and ↓ are stepping through. */
   const [hubId, setHubId] = useState<string | null>(null);
   const [focusRooms, setFocusRooms] = useState<Set<string>>(new Set());
@@ -197,12 +223,39 @@ export function GraphView({
    * screen" a property of the view rather than a hope about the physics.
    */
   const fitToView = useCallback(() => {
-    const fitted = fitTransform(nodesRef.current, viewRef.current, {
-      x: WIDTH / 2,
-      y: HEIGHT / 2,
-    });
-    if (fitted) setTransform(fitted);
+    const canvas = svgRef.current?.getBoundingClientRect();
+    const fitted = fitTransform(
+      nodesRef.current,
+      viewRef.current,
+      { x: WIDTH / 2, y: HEIGHT / 2 },
+      canvas &&
+        insetsOf(
+          canvas,
+          document.getElementById("graph-title")?.getBoundingClientRect(),
+          roomsRef.current?.getBoundingClientRect(),
+        ),
+    );
+    if (!fitted) return;
+    steeredRef.current = false;
+    setTransform(fitted);
   }, []);
+
+  /** Frames everything, unless the reader has chosen what to look at. */
+  const autoFit = useCallback(() => {
+    if (!steeredRef.current) fitToView();
+  }, [fitToView]);
+
+  /** Every change of the view that the reader makes. */
+  const steer = useCallback((next: (t: Transform) => Transform) => {
+    steeredRef.current = true;
+    setTransform(next);
+  }, []);
+
+  // Read by the handlers of the nodes, which must not change with the view.
+  const transformRef = useRef(transform);
+  useEffect(() => {
+    transformRef.current = transform;
+  });
 
   // Build & run the force simulation whenever the graph's shape changes.
   useEffect(() => {
@@ -270,30 +323,41 @@ export function GraphView({
 
     simRef.current = sim;
 
-    // Pre-settle the layout synchronously (independent of requestAnimationFrame,
-    // which can be suspended in background tabs) so the graph paints immediately.
-    // The live tick handler above still drives animation while a node is dragged.
-    // Scaled to the node count: a six-object palace does not need 300 ticks,
-    // and a large one should not pay for them on the main thread.
+    // Pre-settle the layout without requestAnimationFrame, which can be
+    // suspended in background tabs, so the graph is painted nearly in shape.
+    // The live tick handler above still drives animation while a node is
+    // dragged. Scaled to the node count: a six-object palace does not need 300
+    // ticks. In slices, because a thousand objects take seconds, and the page
+    // would not answer until the last tick.
     //
     // With motion allowed, only most of that work happens up front and the
     // last of it plays out on screen: the graph arrives nearly arranged and
     // visibly finds its shape, which reads as a map assembling itself rather
-    // than a diagram that was always there. Under reduced motion it is fully
-    // settled before the first paint and never moves.
-    const reduced = prefersReducedMotion();
+    // than a diagram that was always there. Under reduced motion, and when
+    // there is too much to draw for it to be smooth, it is fully settled before
+    // the first paint and never moves.
     sim.stop();
-    const settled = Math.min(300, 60 + nodes.length * 4);
-    const preTicks = reduced ? settled : Math.round(settled * 0.65);
-    for (let i = 0; i < preTicks; i += 1) sim.tick();
+    const large = nodes.length > EASED_NODES;
+    const still = large || prefersReducedMotion();
+    const settled = large ? LARGE_TICKS : Math.min(300, 60 + nodes.length * 4);
+    // Cooled faster, to come to rest within the fewer ticks it gets.
+    if (large) sim.alphaDecay(1 - Math.pow(sim.alphaMin(), 1 / settled));
+    let ticks = still ? settled : Math.round(settled * 0.65);
 
-    // Seed via a timer so we never call setState synchronously in the effect body.
-    const seed = setTimeout(() => {
+    const settle = () => {
+      const until = performance.now() + SLICE_MS;
+      while (ticks > 0 && performance.now() < until) {
+        sim.tick();
+        ticks -= 1;
+      }
+      // On a timer either way, so this never calls setState synchronously in
+      // the effect body.
+      timer = setTimeout(ticks > 0 ? settle : show, 0);
+    };
+    const show = () => {
       setFrame({ nodes: [...nodes], links });
-      fitToView();
-    }, 0);
-
-    if (!reduced) {
+      autoFit();
+      if (still) return;
       // Decays to rest in roughly a second; d3's default would take four.
       sim.alphaDecay(0.08).alpha(0.25).restart();
       // Re-framed once the layout stops moving, not on every later restart —
@@ -302,18 +366,21 @@ export function GraphView({
       sim.on("end", () => {
         if (framed) return;
         framed = true;
-        fitToView();
+        autoFit();
       });
-    }
+    };
+    let timer: ReturnType<typeof setTimeout>;
+    settle();
+
     return () => {
-      clearTimeout(seed);
+      clearTimeout(timer);
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
       sim.stop();
     };
-  }, [graphKey, fitToView]);
+  }, [graphKey, autoFit]);
 
   // The canvas is usually measured after the layout above has framed itself for
   // the stand-in width, which is more than twice a phone's. With motion the
@@ -322,9 +389,9 @@ export function GraphView({
   const measured = canvasSize.width > 0;
   useEffect(() => {
     if (!measured) return;
-    const frame = requestAnimationFrame(fitToView);
+    const frame = requestAnimationFrame(autoFit);
     return () => cancelAnimationFrame(frame);
-  }, [measured, fitToView]);
+  }, [measured, autoFit]);
 
   const { nodes, links } = frame;
 
@@ -336,69 +403,87 @@ export function GraphView({
    */
   const hubs = useMemo(() => hubIds(nodes, hubCount(nodes.length)), [nodes]);
 
-  const screenToSim = (clientX: number, clientY: number) => {
+  const screenToSim = useCallback((clientX: number, clientY: number) => {
     const svg = svgRef.current;
     if (!svg) return { x: 0, y: 0 };
     const ctm = svg.getScreenCTM();
     if (!ctm) return { x: 0, y: 0 };
     const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
-    return {
-      x: (pt.x - transform.x) / transform.k,
-      y: (pt.y - transform.y) / transform.k,
-    };
-  };
+    const { x, y, k } = transformRef.current;
+    return { x: (pt.x - x) / k, y: (pt.y - y) / k };
+  }, []);
 
   // --- Node dragging ---
-  const onNodePointerDown = (e: React.PointerEvent, node: GNode) => {
-    e.stopPropagation();
-    (e.target as Element).setPointerCapture?.(e.pointerId);
-    dragRef.current = {
-      id: node.id,
-      startX: e.clientX,
-      startY: e.clientY,
-      moved: false,
-    };
-    // Held still, so a node in a settling graph is not carried out from under
-    // the pointer. The layout is only woken once this turns into a drag.
-    node.fx = node.x;
-    node.fy = node.y;
-  };
-  const onNodePointerMove = (e: React.PointerEvent, node: GNode) => {
-    const drag = dragRef.current;
-    if (drag?.id !== node.id) return;
-    if (!drag.moved) {
-      const distance = Math.hypot(
-        e.clientX - drag.startX,
-        e.clientY - drag.startY,
-      );
-      if (distance < DRAG_THRESHOLD) return;
-      drag.moved = true;
-      simRef.current?.alphaTarget(0.3).restart();
-    }
-    const p = screenToSim(e.clientX, e.clientY);
-    node.fx = p.x;
-    node.fy = p.y;
-  };
+  const onNodePointerDown = useCallback(
+    (e: React.PointerEvent, node: GNode) => {
+      e.stopPropagation();
+      if (e.button !== 0) return;
+      setCursorId(null);
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      dragRef.current = {
+        id: node.id,
+        startX: e.clientX,
+        startY: e.clientY,
+        moved: false,
+      };
+      // Held still, so a node in a settling graph is not carried out from under
+      // the pointer. The layout is only woken once this turns into a drag.
+      node.fx = node.x;
+      node.fy = node.y;
+    },
+    [],
+  );
+  const onNodePointerMove = useCallback(
+    (e: React.PointerEvent, node: GNode) => {
+      const drag = dragRef.current;
+      if (drag?.id !== node.id) return;
+      if (!drag.moved) {
+        const distance = Math.hypot(
+          e.clientX - drag.startX,
+          e.clientY - drag.startY,
+        );
+        if (distance < DRAG_THRESHOLD) return;
+        drag.moved = true;
+        steeredRef.current = true;
+        simRef.current?.alphaTarget(0.3).restart();
+      }
+      const p = screenToSim(e.clientX, e.clientY);
+      node.fx = p.x;
+      node.fy = p.y;
+    },
+    [screenToSim],
+  );
   /** Lets go of a node, and says whether it had been dragged anywhere. */
-  const releaseNode = (node: GNode): boolean => {
+  const releaseNode = useCallback((node: GNode): boolean => {
     const moved = dragRef.current?.moved ?? false;
     dragRef.current = null;
     node.fx = null;
     node.fy = null;
     simRef.current?.alphaTarget(0);
     return moved;
-  };
-  const onNodePointerUp = (node: GNode) => {
-    if (dragRef.current?.id !== node.id) return;
-    if (!releaseNode(node)) openObject(node.id);
-  };
-  const onNodePointerCancel = (node: GNode) => {
-    if (dragRef.current?.id === node.id) releaseNode(node);
-  };
+  }, []);
+  const onNodePointerUp = useCallback(
+    (node: GNode) => {
+      if (dragRef.current?.id !== node.id) return;
+      if (!releaseNode(node)) openObject(node.id);
+    },
+    [releaseNode, openObject],
+  );
+  const onNodePointerCancel = useCallback(
+    (node: GNode) => {
+      if (dragRef.current?.id === node.id) releaseNode(node);
+    },
+    [releaseNode],
+  );
 
   // --- Pan & zoom ---
   const onBgPointerDown = (e: React.PointerEvent) => {
+    // One finger at a time: a second one used to take over the starting point,
+    // and the graph jumped between the two.
+    if (e.button !== 0 || roamRef.current) return;
+    setCursorId(null);
     roamRef.current = {
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       ox: transform.x,
@@ -413,19 +498,19 @@ export function GraphView({
     // the very edge of the canvas threw `null.ox` and dropped the whole graph
     // into the error boundary.
     const roam = roamRef.current;
-    if (!roam) return;
+    if (roam?.pointerId !== e.pointerId) return;
     const svg = svgRef.current;
     const scale = svg
       ? viewRef.current.w / svg.getBoundingClientRect().width
       : 1;
-    setTransform((t) => ({
+    steer((t) => ({
       ...t,
       x: roam.ox + (e.clientX - roam.startX) * scale,
       y: roam.oy + (e.clientY - roam.startY) * scale,
     }));
   };
-  const onBgPointerUp = () => {
-    roamRef.current = null;
+  const onBgPointerUp = (e: React.PointerEvent) => {
+    if (roamRef.current?.pointerId === e.pointerId) roamRef.current = null;
   };
   /**
    * Zoom is bound to Ctrl/Cmd + wheel, the platform convention; a plain wheel
@@ -448,7 +533,7 @@ export function GraphView({
         ctm.inverse(),
       );
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      setTransform((t) => {
+      steer((t) => {
         const k = clampZoom(t.k * factor);
         return {
           k,
@@ -460,7 +545,7 @@ export function GraphView({
 
     svg.addEventListener("wheel", onWheel, { passive: false });
     return () => svg.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [steer]);
 
   const toggleRoom = (roomId: string) =>
     setFocusRooms((prev) => {
@@ -501,28 +586,23 @@ export function GraphView({
    * The node under the pointer *or* under the keyboard cursor.
    *
    * Merged deliberately: neighbour highlighting and dimming used to be
-   * mouse-only, so a keyboard user got no equivalent of hovering.
+   * mouse-only, so a keyboard user got no equivalent of hovering. The cursor
+   * keeps its place while focus is elsewhere, but not its hold on the graph.
    */
-  const activeId = liveCursorId ?? liveHoveredId;
-  const activeSet = activeId
-    ? new Set<string>([activeId, ...(neighbors.get(activeId) ?? [])])
-    : null;
-
-  const isDimmed = (node: GNode): boolean => {
-    if (focusRooms.size > 0 && !focusRooms.has(roomOf(node.id))) return true;
-    if (activeSet && !activeSet.has(node.id)) return true;
-    return false;
-  };
+  const activeId = (focused ? liveCursorId : null) ?? liveHoveredId;
 
   /** Centres the view on a node, mirroring what hover gives a sighted user. */
-  const centreOn = useCallback((node: GNode | undefined) => {
-    if (!node || node.x === undefined || node.y === undefined) return;
-    setTransform((t) => ({
-      ...t,
-      x: WIDTH / 2 - node.x! * t.k,
-      y: HEIGHT / 2 - node.y! * t.k,
-    }));
-  }, []);
+  const centreOn = useCallback(
+    (node: GNode | undefined) => {
+      if (!node || node.x === undefined || node.y === undefined) return;
+      steer((t) => ({
+        ...t,
+        x: WIDTH / 2 - node.x! * t.k,
+        y: HEIGHT / 2 - node.y! * t.k,
+      }));
+    },
+    [steer],
+  );
 
   const moveCursorTo = (id: string | null) => {
     if (id === null) return;
@@ -553,18 +633,21 @@ export function GraphView({
     moveCursorTo(stepAround(around, liveCursorId, delta));
   };
 
-  const zoomBy = useCallback((factor: number) => {
-    setTransform((t) => {
-      const k = clampZoom(t.k * factor);
-      const cx = WIDTH / 2;
-      const cy = HEIGHT / 2;
-      return {
-        k,
-        x: cx - ((cx - t.x) / t.k) * k,
-        y: cy - ((cy - t.y) / t.k) * k,
-      };
-    });
-  }, []);
+  const zoomBy = useCallback(
+    (factor: number) => {
+      steer((t) => {
+        const k = clampZoom(t.k * factor);
+        const cx = WIDTH / 2;
+        const cy = HEIGHT / 2;
+        return {
+          k,
+          x: cx - ((cx - t.x) / t.k) * k,
+          y: cy - ((cy - t.y) / t.k) * k,
+        };
+      });
+    },
+    [steer],
+  );
 
   const onSvgKeyDown = (event: React.KeyboardEvent) => {
     if (hasCommandModifier(event)) return;
@@ -572,22 +655,22 @@ export function GraphView({
     switch (event.key) {
       case "ArrowRight":
         event.preventDefault();
-        if (pan) setTransform((t) => ({ ...t, x: t.x - pan }));
+        if (pan) steer((t) => ({ ...t, x: t.x - pan }));
         else moveCursor(1);
         break;
       case "ArrowLeft":
         event.preventDefault();
-        if (pan) setTransform((t) => ({ ...t, x: t.x + pan }));
+        if (pan) steer((t) => ({ ...t, x: t.x + pan }));
         else moveCursor(-1);
         break;
       case "ArrowDown":
         event.preventDefault();
-        if (pan) setTransform((t) => ({ ...t, y: t.y - pan }));
+        if (pan) steer((t) => ({ ...t, y: t.y - pan }));
         else moveToNeighbour(1);
         break;
       case "ArrowUp":
         event.preventDefault();
-        if (pan) setTransform((t) => ({ ...t, y: t.y + pan }));
+        if (pan) steer((t) => ({ ...t, y: t.y + pan }));
         else moveToNeighbour(-1);
         break;
       case "Enter":
@@ -645,7 +728,11 @@ export function GraphView({
           onPointerUp={onBgPointerUp}
           onPointerCancel={onBgPointerUp}
           onKeyDown={onSvgKeyDown}
-          onBlur={() => setHubId(null)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            setHubId(null);
+          }}
           tabIndex={0}
           role="listbox"
           aria-label="Knowledge graph"
@@ -656,144 +743,35 @@ export function GraphView({
         >
           <g
             transform={`translate(${transform.x},${transform.y}) scale(${transform.k})`}
+            // Inherited by the labels, which are measured in it: they keep one
+            // size on screen, and zooming does not have to draw them again.
+            style={{ fontSize: LABEL_SIZE / transform.k }}
           >
-            {links.map((link) => {
-              const s =
-                typeof link.source === "object"
-                  ? (link.source as GNode)
-                  : nodeById.get(String(link.source));
-              const t =
-                typeof link.target === "object"
-                  ? (link.target as GNode)
-                  : nodeById.get(String(link.target));
-              if (!s || !t) return null;
-              const dim =
-                (activeSet && !(activeSet.has(s.id) && activeSet.has(t.id))) ||
-                (focusRooms.size > 0 &&
-                  !(
-                    focusRooms.has(roomOf(s.id)) || focusRooms.has(roomOf(t.id))
-                  ));
-              const isHoverLink =
-                liveHoveredId &&
-                (s.id === liveHoveredId || t.id === liveHoveredId);
-              return (
-                <g key={link.id}>
-                  {/* Curved, using the same helper as the room canvas: with
-                      several links between the same cluster, straight chords
-                      collapse into an unreadable star. */}
-                  <path
-                    d={linkPath(
-                      { x: s.x ?? 0, y: s.y ?? 0 },
-                      { x: t.x ?? 0, y: t.y ?? 0 },
-                      0.09,
-                    )}
-                    fill="none"
-                    stroke="var(--palace-border-strong)"
-                    strokeWidth={isHoverLink ? 1.6 : 1}
-                    strokeLinecap="round"
-                    opacity={dim ? 0.08 : 0.5}
-                  />
-                  {isHoverLink && link.label ? (
-                    <text
-                      x={(s.x! + t.x!) / 2}
-                      y={(s.y! + t.y!) / 2 - 4}
-                      textAnchor="middle"
-                      className="fill-[var(--palace-muted)] text-2xs"
-                    >
-                      {link.label}
-                    </text>
-                  ) : null}
-                </g>
-              );
-            })}
-
-            {nodes.map((node) => {
-              const room = roomById.get(roomOf(node.id));
-              const color = room
-                ? paletteColor(room.palette)
-                : "var(--palace-muted)";
-              const r = nodeRadius(node.degree);
-              const dim = isDimmed(node);
-              const unconnected = node.degree === 0;
-              return (
-                <g
-                  key={node.id}
-                  id={`${nodeIdPrefix}-${node.id}`}
-                  role="option"
-                  aria-selected={liveCursorId === node.id}
-                  aria-label={`${titleOf(node.id)}, ${
-                    roomById.get(roomOf(node.id))?.name ?? "Unassigned"
-                  }, ${node.degree} ${
-                    node.degree === 1 ? "connection" : "connections"
-                  }`}
-                  transform={`translate(${node.x},${node.y})`}
-                  className="cursor-pointer"
-                  onPointerDown={(e) => onNodePointerDown(e, node)}
-                  onPointerMove={(e) => onNodePointerMove(e, node)}
-                  onPointerUp={() => onNodePointerUp(node)}
-                  onPointerCancel={() => onNodePointerCancel(node)}
-                  // A screen reader presses a control with a bare click, and
-                  // no pointer events around it.
-                  onClick={(e) => {
-                    if (e.detail === 0) openObject(node.id);
-                  }}
-                  onMouseEnter={() => setHovered(node.id)}
-                  onMouseLeave={() =>
-                    setHovered((h) => (h === node.id ? null : h))
-                  }
-                  opacity={dim ? 0.18 : unconnected ? 0.55 : 1}
-                >
-                  {/* Hubs cast a soft halo, so weight reads before you can
-                      count the lines meeting at a node. */}
-                  {hubs.has(node.id) ? (
-                    <circle r={r * 2.4} fill={color} opacity={0.1} />
-                  ) : null}
-                  {/* A second ring marks the keyboard cursor distinctly from hover. */}
-                  {liveCursorId === node.id ? (
-                    <circle
-                      r={r + 5}
-                      fill="none"
-                      stroke="var(--palace-accent)"
-                      strokeWidth={2}
-                    />
-                  ) : null}
-                  <circle
-                    r={r}
-                    fill={color}
-                    stroke={
-                      activeId === node.id
-                        ? "var(--palace-text)"
-                        : "var(--palace-base)"
-                    }
-                    strokeWidth={activeId === node.id ? 2 : 1.5}
-                  />
-                  {activeId === node.id || hubs.has(node.id) ? (
-                    <text
-                      x={r + 5}
-                      y={4}
-                      className={cn(
-                        "text-2xs",
-                        activeId === node.id
-                          ? "fill-[var(--palace-text)]"
-                          : "fill-[var(--palace-muted)]",
-                      )}
-                      style={{
-                        paintOrder: "stroke",
-                        stroke: "var(--palace-base)",
-                        strokeWidth: 3,
-                      }}
-                    >
-                      {titleOf(node.id)}
-                    </text>
-                  ) : null}
-                </g>
-              );
-            })}
+            <GraphScene
+              nodes={nodes}
+              links={links}
+              nodeById={nodeById}
+              objectById={objectById}
+              roomById={roomById}
+              neighbors={neighbors}
+              hubs={hubs}
+              focusRooms={focusRooms}
+              activeId={activeId}
+              hoveredId={liveHoveredId}
+              cursorId={liveCursorId}
+              idPrefix={nodeIdPrefix}
+              onHover={setHovered}
+              onOpen={openObject}
+              onPress={onNodePointerDown}
+              onMove={onNodePointerMove}
+              onRelease={onNodePointerUp}
+              onCancel={onNodePointerCancel}
+            />
           </g>
         </svg>
 
         {/* Visible controls: useful to mouse, touch and keyboard alike. */}
-        <div className="absolute right-3 bottom-3 flex flex-col gap-1 rounded-md border border-border-hair bg-surface/90 p-1 backdrop-blur-md">
+        <div className="absolute right-3 bottom-3 flex flex-col gap-1 rounded-md sm:right-6 sm:bottom-5 border border-border-hair bg-surface/90 p-1 backdrop-blur-md">
           <IconButton label="Zoom in" onClick={() => zoomBy(1.2)}>
             <Plus size={15} strokeWidth={1.75} aria-hidden />
           </IconButton>
@@ -806,12 +784,28 @@ export function GraphView({
           <ImmersiveToggle />
         </div>
 
+        {nodes.length === 0 && objects.length > 0 ? (
+          <p
+            className="appear-item pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted"
+            // Late, so that it never flashes for the many graphs that take no
+            // time at all.
+            style={{ ["--i" as string]: 8 } as React.CSSProperties}
+          >
+            Arranging {objects.length} objects…
+          </p>
+        ) : null}
         <p
           id={helpId}
-          className="pointer-events-none absolute bottom-3 left-3 max-w-[60%] text-2xs text-muted"
+          className="pointer-events-none absolute bottom-3 left-4 max-w-[60%] text-2xs text-muted pointer-coarse:sr-only sm:left-6"
         >
           Ctrl and scroll to zoom · drag to pan · focus the graph and use arrow
           keys to walk between objects, Enter to open · F for fullscreen
+        </p>
+        <p
+          aria-hidden
+          className="pointer-events-none absolute bottom-3 left-4 hidden max-w-[60%] text-2xs text-muted pointer-coarse:block"
+        >
+          Drag to move around · tap an object to open it
         </p>
 
         {/* Reads the cursor node out as it moves. */}
@@ -823,7 +817,8 @@ export function GraphView({
       {/*
         The room filter, floated opposite the page title rather than parked in
         a column beside the canvas. Four corners — title, rooms, help, zoom —
-        leaves the middle of the window entirely to the graph.
+        leaves the middle of the window entirely to the graph. On a phone, where
+        a column would cover most of it, it is a strip of chips under the title.
 
         `bg-surface/90` rather than a lighter tint on purpose: this panel sits
         over a canvas whose colour is whatever the graph put underneath it, and
@@ -831,11 +826,14 @@ export function GraphView({
         composites through.
       */}
       <aside
+        ref={roomsRef}
         aria-label="Rooms"
-        className="absolute top-3 right-3 z-[var(--z-raised)] max-h-[min(24rem,calc(100%-6rem))] w-48 overflow-y-auto rounded-xl border border-border-hair bg-surface/90 p-2 backdrop-blur-md sm:w-56"
+        className="absolute z-[var(--z-raised)] max-sm:inset-x-0 max-sm:top-15 max-sm:flex max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-2 sm:top-5 sm:right-6 sm:max-h-[min(26rem,calc(100%-17rem))] sm:min-h-32 sm:w-56 sm:overflow-y-auto sm:rounded-xl sm:border sm:border-border-hair sm:bg-surface/90 sm:p-2 sm:backdrop-blur-md"
       >
-        <SectionLabel>Rooms</SectionLabel>
-        <ul className="space-y-0.5">
+        <h2 className="px-2.5 pt-1.5 pb-1 text-2xs font-medium tracking-[0.14em] text-muted uppercase max-sm:sr-only">
+          Rooms
+        </h2>
+        <ul className="max-sm:flex max-sm:gap-2 sm:space-y-0.5">
           {rooms.map((room) => {
             const color = paletteColor(room.palette);
             const active = focusRooms.has(room.id);
@@ -847,10 +845,10 @@ export function GraphView({
                   onClick={() => toggleRoom(room.id)}
                   aria-pressed={active}
                   className={cn(
-                    "flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-quiet",
+                    "flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-quiet max-sm:rounded-full max-sm:border max-sm:px-3.5 max-sm:whitespace-nowrap",
                     active
-                      ? "bg-surface-2 text-text"
-                      : "text-muted hover:bg-surface-2/60 hover:text-text",
+                      ? "bg-surface-2 text-text max-sm:border-accent"
+                      : "text-muted hover:text-text max-sm:border-border-strong max-sm:bg-surface sm:hover:bg-surface-2/60",
                   )}
                 >
                   <span
@@ -871,7 +869,7 @@ export function GraphView({
           <button
             type="button"
             onClick={() => setFocusRooms(new Set())}
-            className="mt-2 h-9 px-2.5 text-xs text-muted transition-quiet hover:text-text"
+            className="h-11 shrink-0 px-2.5 text-xs text-muted transition-quiet hover:text-text max-sm:whitespace-nowrap sm:mt-1"
           >
             Clear highlight
           </button>

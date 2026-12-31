@@ -9,6 +9,7 @@ choose **Explore a sample palace**.
 - [Objects and connections](#objects-and-connections)
 - [Finding things](#finding-things)
 - [Keyboard](#keyboard)
+- [Making it yours](#making-it-yours)
 - [Your data](#your-data)
 - [Using it offline](#using-it-offline)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -80,6 +81,18 @@ Press `?` for the complete list. The ones worth learning first:
 | `Esc`                                | Close whatever opened last                       |
 
 On a Mac, use `⌘` in place of `Ctrl`.
+
+## Making it yours
+
+Under **Appearance** in Settings:
+
+- **Theme** sets the colours. Palace, Observatory and Grove are dark; Parchment,
+  Porcelain and Blossom are light. **Auto** switches between Palace and
+  Parchment with your system.
+- **Accent** changes the colour of buttons and highlights.
+- **Text size** makes everything smaller or larger.
+- **Reduce motion** turns movement off. If your system already asks for less
+  motion, the app follows it.
 
 ## Your data
 

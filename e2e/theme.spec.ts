@@ -1,9 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openFirstRoom, openPalace, ROUTES, scan } from "./helpers";
+import {
+  openFirstRoom,
+  openNavigation,
+  openPalace,
+  ROUTES,
+  scan,
+} from "./helpers";
 
 /**
- * Parchment is a second identity, not an inversion, so it gets the same
- * scrutiny as the dark theme: contrast, no flash on load, and a full axe pass.
+ * No theme is an inversion of another, so each gets the same scrutiny as the
+ * first: contrast, no flash on load, and a full axe pass.
  */
 
 async function chooseTheme(page: Page, label: string) {
@@ -132,4 +138,42 @@ test("the room canvas has no axe violations in Parchment", async ({ page }) => {
   await page.goto("./palace/");
   await openFirstRoom(page);
   expect((await scan(page)).violations).toEqual([]);
+});
+
+for (const theme of ["Observatory", "Grove", "Porcelain", "Blossom"]) {
+  test(`${theme} has no axe violations on any screen`, async ({ page }) => {
+    // Six screens in one go, each scanned at rest.
+    test.slow();
+    await chooseTheme(page, theme);
+    for (const [name, path] of ROUTES) {
+      await page.goto(path);
+      expect(await activeTheme(page)).toBe(theme.toLowerCase());
+      expect((await scan(page)).violations, name).toEqual([]);
+    }
+    await page.goto("./palace/");
+    await openFirstRoom(page);
+    expect((await scan(page)).violations, "room").toEqual([]);
+  });
+}
+
+test("the browser's own bar follows the theme from screen to screen", async ({
+  page,
+}) => {
+  await chooseTheme(page, "Observatory");
+  // A browser takes the first tag whose media query, if any, matches.
+  const bar = () =>
+    page
+      .locator('meta[name="theme-color"]')
+      .evaluateAll(
+        (metas) =>
+          (metas as HTMLMetaElement[]).find(
+            (meta) => !meta.media || matchMedia(meta.media).matches,
+          )?.content,
+      );
+  await expect.poll(bar).toBe("#0e131c");
+
+  await openNavigation(page);
+  await page.getByRole("link", { name: "Library" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  expect(await bar()).toBe("#0e131c");
 });

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-/** A shimmering placeholder block. Server-renderable: no hooks, no handlers. */
+/** A placeholder block that breathes while its content is read. Server-renderable: no hooks, no handlers. */
 export function Skeleton({
   className,
   style,
@@ -10,7 +10,7 @@ export function Skeleton({
 }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-surface-2", className)}
+      className={cn("placeholder rounded-md bg-surface-2", className)}
       style={style}
       aria-hidden
     />

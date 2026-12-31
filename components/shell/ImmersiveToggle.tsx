@@ -9,7 +9,7 @@ import {
   isEditingText,
   isModalOpen,
 } from "@/lib/shortcuts";
-import { IconButton } from "@/components/ui/IconButton";
+import { IconButton, type IconButtonProps } from "@/components/ui/IconButton";
 
 /**
  * Sends a canvas route fullscreen, and the only thing that offers to.
@@ -24,7 +24,7 @@ import { IconButton } from "@/components/ui/IconButton";
  * binding does not need to know this exists: while fullscreen is on, Escape
  * leaves fullscreen, and everything below sees the key again once it is off.
  */
-export function ImmersiveToggle({ className }: { className?: string }) {
+export function ImmersiveToggle({ variant }: Pick<IconButtonProps, "variant">) {
   const { immersive, toggle, exit } = useImmersive();
 
   useDismissable(immersive, exit);
@@ -47,7 +47,7 @@ export function ImmersiveToggle({ className }: { className?: string }) {
       label={immersive ? "Leave fullscreen" : "Fill the screen"}
       aria-pressed={immersive}
       onClick={toggle}
-      className={className}
+      variant={variant}
     >
       {immersive ? (
         <Minimize2 size={14} strokeWidth={1.75} aria-hidden />

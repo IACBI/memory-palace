@@ -24,6 +24,9 @@ import type { KnowledgeObject, Room, RoomPosition } from "@/lib/types";
 /** Shortest the window's worth of rows may get, in rem. */
 const MIN_PLAN_HEIGHT = 26.25;
 
+/** How many rooms the stagger runs over before the rest share a delay. */
+const STAGGER_CAP = 6;
+
 /** Empty rows shown below the last room while arranging, to move one into. */
 const SPARE_ROWS = 2;
 
@@ -197,9 +200,10 @@ export function FloorPlan({
             minHeight: `${pages * MIN_PLAN_HEIGHT}rem`,
           }}
         >
-          {rooms.map((room) => (
+          {rooms.map((room, index) => (
             <RoomChamber
               key={room.id}
+              index={Math.min(index, STAGGER_CAP)}
               room={room}
               objects={objectsFor(room.id)}
               onEdit={() => onEdit(room)}
@@ -259,7 +263,7 @@ export function FloorPlan({
       {arranging ? (
         <div
           ref={barRef}
-          className="motion-toast-in absolute right-18 bottom-3 left-3 z-[var(--z-raised)] mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border-strong bg-surface py-1.5 pr-1.5 pl-4 shadow-overlay"
+          className="motion-toast-in absolute right-18 bottom-3 left-3 sm:right-3 z-[var(--z-raised)] mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border-strong bg-surface py-1.5 pr-1.5 pl-4 shadow-overlay"
         >
           <p aria-live="polite" className="min-w-0 text-sm text-text">
             {status || (

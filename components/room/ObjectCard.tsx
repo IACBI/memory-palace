@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { Pin, ExternalLink } from "lucide-react";
 import type { KnowledgeObject, PaletteKey } from "@/lib/types";
 import { OBJECT_TYPE_META } from "@/lib/object-meta";
@@ -18,13 +18,15 @@ import { cn } from "@/lib/cn";
 const DRAG_THRESHOLD = 4; // px before a press becomes a drag
 const CARD_WIDTH = 180;
 
-export function ObjectCard({
+/** Memoised: a line being drawn renders the room again on every move. */
+export const ObjectCard = memo(function ObjectCard({
   object,
   palette,
   canvas,
   instructionsId,
   linking,
   isLinkSource,
+  index,
   onOpen,
   onRequestDelete,
   onStartLink,
@@ -43,6 +45,8 @@ export function ObjectCard({
   linking: boolean;
   /** Whether that card is this one. */
   isLinkSource: boolean;
+  /** Position in the room, for the staggered arrival. Cap it at the call site. */
+  index: number;
   onOpen: (id: string) => void;
   onRequestDelete: (object: KnowledgeObject) => void;
   /** Begin drawing a link from this card, optionally following the pointer. */
@@ -231,7 +235,7 @@ export function ObjectCard({
         else onOpen(object.id);
       }}
       className={cn(
-        "room-card group absolute touch-none rounded-lg border bg-surface p-3 transition-shadow duration-150 select-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
+        "room-card appear-item group absolute touch-none rounded-lg border bg-surface p-3 transition-quiet select-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
         dragging
           ? "z-[var(--z-sticky)] scale-103 cursor-grabbing shadow-overlay"
           : "z-[var(--z-raised)] cursor-grab shadow-raise hover:shadow-[0_8px_36px_-12px_var(--glow)]",
@@ -241,6 +245,7 @@ export function ObjectCard({
       style={
         {
           width: CARD_WIDTH,
+          ["--i" as string]: index,
           ["--x" as string]: pos.x,
           ["--y" as string]: pos.y,
           ...(dragOffset && {
@@ -274,7 +279,7 @@ export function ObjectCard({
         }}
         // A press that never left the handle is not a press on the card.
         onClick={(e) => e.stopPropagation()}
-        className="absolute top-1/2 -right-3 z-[var(--z-drawer)] flex h-6 w-6 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-border-strong bg-surface transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0"
+        className="absolute top-1/2 -right-3 z-[var(--z-drawer)] flex h-6 w-6 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-border-strong bg-surface transition-quiet group-focus-within:opacity-100 group-hover:opacity-100 md:opacity-0"
       >
         <span
           className="h-1.5 w-1.5 rounded-full"
@@ -327,4 +332,4 @@ export function ObjectCard({
       )}
     </div>
   );
-}
+});

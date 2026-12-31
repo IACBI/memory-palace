@@ -140,8 +140,8 @@ export function LibraryBody() {
   return (
     <>
       <div className="mt-2 space-y-3">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div className="flex h-11 min-w-55 flex-1 items-center gap-2 rounded-md border border-border-control bg-surface px-3.5 transition-quiet focus-within:border-accent-dim">
+        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap sm:gap-3">
+          <div className="col-span-2 flex h-11 min-w-55 items-center gap-2 rounded-md sm:flex-1 border border-border-control bg-surface px-3.5 transition-quiet focus-within:border-accent-dim">
             <Search
               size={16}
               strokeWidth={1.75}
@@ -161,7 +161,7 @@ export function LibraryBody() {
             value={activeRoom}
             onChange={(e) => setRoomFilter(e.target.value)}
             aria-label="Filter by room"
-            className="w-44"
+            className="sm:w-44"
           >
             <option value="all">All rooms</option>
             {rooms.map((r) => (
@@ -175,7 +175,7 @@ export function LibraryBody() {
             value={activeTag}
             onChange={(e) => setTagFilter(e.target.value)}
             aria-label="Filter by tag"
-            className="w-40"
+            className="sm:w-40"
           >
             <option value="all">All tags</option>
             {allTags.map((tag) => (
@@ -189,7 +189,7 @@ export function LibraryBody() {
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
             aria-label="Sort by"
-            className="w-44"
+            className="sm:w-44"
           >
             {SORTS.map((s) => (
               <option key={s.value} value={s.value}>
@@ -201,7 +201,7 @@ export function LibraryBody() {
           <div
             role="group"
             aria-label="Layout"
-            className="flex h-11 items-center gap-1 rounded-md border border-border-hair bg-surface p-1"
+            className="flex h-11 w-fit items-center gap-1 rounded-md border border-border-hair bg-surface p-1 max-sm:justify-self-end"
           >
             <button
               type="button"
@@ -338,7 +338,7 @@ export function LibraryBody() {
                       </span>
                     ))}
                   </span>
-                  <span className="hidden w-30 shrink-0 items-center gap-1.5 text-xs text-muted md:flex">
+                  <span className="hidden w-36 shrink-0 items-center gap-1.5 text-xs text-muted md:flex">
                     <span
                       className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: color }}
@@ -346,7 +346,7 @@ export function LibraryBody() {
                     />
                     <span className="truncate">{room?.name ?? "—"}</span>
                   </span>
-                  <time className="tabular w-16 shrink-0 text-xs text-muted">
+                  <time className="tabular min-w-16 shrink-0 text-right text-xs text-muted">
                     {relativeTime(object.updatedAt)}
                   </time>
                 </button>
@@ -365,7 +365,9 @@ export function LibraryBody() {
                   type="button"
                   onClick={() => openObject(object.id)}
                   className="flex flex-col rounded-lg border border-border-hair bg-surface p-4 text-left transition-quiet hover:border-border-strong hover:bg-surface-2 hover:shadow-raise"
-                  style={{ boxShadow: `inset 3px 0 0 0 ${color}` }}
+                  style={{
+                    borderLeft: `3px solid ${color}`,
+                  }}
                 >
                   <div className="flex items-center justify-between">
                     <ObjectGlyph

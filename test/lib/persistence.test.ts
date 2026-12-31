@@ -106,6 +106,24 @@ describe("createPersistence", () => {
     expect(fake.saves).toHaveLength(1);
   });
 
+  it("writes at once what is only handed over while the page unloads", async () => {
+    const fake = fakeAdapter();
+    const { schedule } = makePersistence(fake.adapter, data);
+
+    // The editor's own listener runs after this one, and the page may still
+    // call itself visible.
+    window.dispatchEvent(new Event("pagehide"));
+    schedule();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.saves).toHaveLength(1);
+
+    // Brought back from the back-forward cache, it saves as before.
+    window.dispatchEvent(new Event("pageshow"));
+    schedule();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.saves).toHaveLength(1);
+  });
+
   it("surfaces a quota failure as an error status instead of swallowing it", async () => {
     const fake = fakeAdapter();
     const { schedule } = makePersistence(fake.adapter, data);

@@ -85,3 +85,13 @@ test("the chrome and headings render before the store is read", async ({
   ).toBeVisible();
   await context.close();
 });
+
+test("no shortcut opens anything behind the welcome", async ({ page }) => {
+  await openFresh(page);
+  const welcome = page.getByRole("button", { name: /explore a sample/i });
+  await expect(welcome).toBeVisible();
+  await page.keyboard.press("?");
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(welcome).toBeVisible();
+});

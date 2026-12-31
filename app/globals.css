@@ -31,8 +31,8 @@
  *     color-mix() or a var() indirection, which the parser cannot resolve.
  *     The main `:root` block must also stay the first `:root {` in the file.
  *  2. Every --palace-* / --palette-* declared in :root must be redeclared under
- *     [data-theme="parchment"]. A token left behind inherits a value tuned for
- *     a dark ground, which is how one element ends up invisible on paper.
+ *     each [data-theme]. A token left behind inherits a value tuned for another
+ *     ground, which is how one element ends up invisible on paper.
  *
  * The scales that are not colour (--space is Tailwind's own, --text-*,
  * --radius-*, --z-*, --hit-min, and the motion system) deliberately avoid the
@@ -107,6 +107,18 @@
 
   --palace-selection: rgba(240, 183, 117, 0.26);
 
+  /* What a dialog dims the page with. */
+  --palace-scrim: rgba(0, 0, 0, 0.66);
+
+  /* The floor of the plan and of a room: its ground, the light from above, the
+     fall into shadow below, and two weights of ruling. */
+  --palace-floor: #121215;
+  --palace-floor-lit: rgba(240, 183, 117, 0.09);
+  --palace-floor-fall: rgba(0, 0, 0, 0.62);
+  --palace-rule: rgba(238, 234, 228, 0.04);
+  --palace-rule-fine: rgba(238, 234, 228, 0.03);
+  --palace-shadow-floor: inset 0 0 140px 24px rgba(0, 0, 0, 0.45);
+
   /*
    * Motion.
    *
@@ -120,6 +132,7 @@
   --duration-arrive: 460ms;
   --ease-out-quiet: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-out-deep: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-quiet: cubic-bezier(0.55, 0.06, 0.68, 0.19);
 
   /* How far a surface travels, by its size. Zeroed under reduced motion, which
      is the single lever that removes movement while leaving opacity and colour
@@ -173,6 +186,8 @@
  * channel above 180 and red ahead of blue — this ground is warm on purpose.
  */
 :root[data-theme="parchment"] {
+  color-scheme: light;
+
   --palace-base: #f1ece3;
   --palace-surface: #faf6ef;
   --palace-surface-2: #e8e1d5;
@@ -187,8 +202,8 @@
   --palace-accent: #8a4f16;
   --palace-accent-hover: #6d3d0f;
   --palace-accent-dim: #b08a5e;
-  /* Daylight does not glow, it casts. */
-  --palace-accent-glow: rgba(26, 24, 21, 0.2);
+  /* Fainter than a lamp's: by day it only tints what it falls on. */
+  --palace-accent-glow: rgba(138, 79, 22, 0.24);
 
   /* Inverted with the accent — plaster on bronze, not bronze on plaster. */
   --palace-on-accent: #faf6ef;
@@ -210,14 +225,224 @@
   --palette-umber: #6b4526;
 
   --palace-selection: rgba(138, 79, 22, 0.2);
+  --palace-scrim: rgba(38, 32, 24, 0.45);
+
+  --palace-floor: #ece6dc;
+  --palace-floor-lit: rgba(255, 255, 255, 0.75);
+  --palace-floor-fall: rgba(26, 24, 21, 0.1);
+  --palace-rule: rgba(26, 24, 21, 0.06);
+  --palace-rule-fine: rgba(26, 24, 21, 0.045);
+  --palace-shadow-floor: inset 0 0 90px 12px rgba(26, 24, 21, 0.07);
+}
+
+/*
+ * Observatory — the palace at night, with the dome open.
+ *
+ * Deep blue rather than black, lit by the moon. The ground stays low in
+ * chroma: a saturated navy tires the eye faster than a grey of the same depth.
+ */
+:root[data-theme="observatory"] {
+  color-scheme: dark;
+
+  --palace-base: #0e131c;
+  --palace-surface: #151b27;
+  --palace-surface-2: #1d2534;
+
+  --palace-border: rgba(214, 225, 245, 0.09);
+  --palace-border-strong: rgba(214, 225, 245, 0.15);
+  --palace-border-control: rgba(214, 225, 245, 0.42);
+
+  --palace-text: #e4e9f1;
+  --palace-muted: #9aa5b8;
+
+  --palace-accent: #a8c1ee;
+  --palace-accent-hover: #c1d3f5;
+  --palace-accent-dim: #647da6;
+  --palace-accent-glow: rgba(168, 193, 238, 0.4);
+  --palace-on-accent: #0d1420;
+
+  --palace-danger: #f2a5a2;
+
+  --palace-shadow-raise:
+    0 1px 2px rgba(3, 6, 12, 0.5), 0 8px 28px -12px rgba(3, 6, 12, 0.7);
+  --palace-shadow-overlay: 0 32px 90px -20px rgba(3, 6, 12, 0.8);
+  --palace-shadow-spill:
+    0 0 0 1px rgba(168, 193, 238, 0.14),
+    0 10px 40px -16px rgba(168, 193, 238, 0.28);
+
+  --palette-brass: #dcbd74;
+  --palette-oxblood: #eb9c9c;
+  --palette-forest: #80ccb0;
+  --palette-ink: #8fb8f0;
+  --palette-plum: #c5a8ea;
+  --palette-umber: #d9ab8d;
+
+  --palace-selection: rgba(168, 193, 238, 0.26);
+  --palace-scrim: rgba(3, 6, 12, 0.66);
+
+  --palace-floor: #111722;
+  --palace-floor-lit: rgba(168, 193, 238, 0.08);
+  --palace-floor-fall: rgba(3, 6, 12, 0.6);
+  --palace-rule: rgba(214, 225, 245, 0.045);
+  --palace-rule-fine: rgba(214, 225, 245, 0.035);
+  --palace-shadow-floor: inset 0 0 140px 24px rgba(3, 6, 12, 0.42);
+}
+
+/*
+ * Grove — the winter garden after dark. Green-black, lit through leaves.
+ */
+:root[data-theme="grove"] {
+  color-scheme: dark;
+
+  --palace-base: #0e1310;
+  --palace-surface: #151c18;
+  --palace-surface-2: #1d2721;
+
+  --palace-border: rgba(224, 236, 222, 0.09);
+  --palace-border-strong: rgba(224, 236, 222, 0.15);
+  --palace-border-control: rgba(224, 236, 222, 0.42);
+
+  --palace-text: #e7ebe3;
+  --palace-muted: #9da89b;
+
+  --palace-accent: #bccf90;
+  --palace-accent-hover: #d0dfae;
+  --palace-accent-dim: #76875a;
+  --palace-accent-glow: rgba(188, 207, 144, 0.4);
+  --palace-on-accent: #13180c;
+
+  --palace-danger: #f0a398;
+
+  --palace-shadow-raise:
+    0 1px 2px rgba(3, 8, 5, 0.5), 0 8px 28px -12px rgba(3, 8, 5, 0.7);
+  --palace-shadow-overlay: 0 32px 90px -20px rgba(3, 8, 5, 0.8);
+  --palace-shadow-spill:
+    0 0 0 1px rgba(188, 207, 144, 0.14),
+    0 10px 40px -16px rgba(188, 207, 144, 0.28);
+
+  --palette-brass: #d8b968;
+  --palette-oxblood: #e59a8e;
+  --palette-forest: #86cd9f;
+  --palette-ink: #93b9e0;
+  --palette-plum: #c8a4d8;
+  --palette-umber: #d6a883;
+
+  --palace-selection: rgba(188, 207, 144, 0.26);
+  --palace-scrim: rgba(3, 8, 5, 0.66);
+
+  --palace-floor: #111814;
+  --palace-floor-lit: rgba(188, 207, 144, 0.08);
+  --palace-floor-fall: rgba(3, 8, 5, 0.6);
+  --palace-rule: rgba(224, 236, 222, 0.045);
+  --palace-rule-fine: rgba(224, 236, 222, 0.035);
+  --palace-shadow-floor: inset 0 0 140px 24px rgba(3, 8, 5, 0.42);
+}
+
+/*
+ * Porcelain — a white room facing north. Cool, even light and cobalt glaze.
+ */
+:root[data-theme="porcelain"] {
+  color-scheme: light;
+
+  --palace-base: #ecf0f4;
+  --palace-surface: #f8fafc;
+  --palace-surface-2: #dfe6ed;
+
+  --palace-border: rgba(23, 32, 44, 0.1);
+  --palace-border-strong: rgba(23, 32, 44, 0.18);
+  --palace-border-control: rgba(23, 32, 44, 0.55);
+
+  --palace-text: #17202b;
+  --palace-muted: #505c6b;
+
+  --palace-accent: #2a5594;
+  --palace-accent-hover: #1f4276;
+  --palace-accent-dim: #86a0c4;
+  --palace-accent-glow: rgba(42, 85, 148, 0.24);
+  --palace-on-accent: #f8fafc;
+
+  --palace-danger: #a3242a;
+
+  --palace-shadow-raise:
+    0 1px 2px rgba(23, 32, 44, 0.08), 0 6px 20px -14px rgba(23, 32, 44, 0.3);
+  --palace-shadow-overlay: 0 32px 70px -24px rgba(23, 32, 44, 0.35);
+  --palace-shadow-spill:
+    0 0 0 1px rgba(42, 85, 148, 0.18), 0 10px 30px -18px rgba(23, 32, 44, 0.3);
+
+  --palette-brass: #6b5210;
+  --palette-oxblood: #84303a;
+  --palette-forest: #1f5744;
+  --palette-ink: #27497f;
+  --palette-plum: #573c78;
+  --palette-umber: #6d462d;
+
+  --palace-selection: rgba(42, 85, 148, 0.18);
+  --palace-scrim: rgba(23, 32, 44, 0.45);
+
+  --palace-floor: #e6ebf1;
+  --palace-floor-lit: rgba(255, 255, 255, 0.75);
+  --palace-floor-fall: rgba(23, 32, 44, 0.1);
+  --palace-rule: rgba(23, 32, 44, 0.06);
+  --palace-rule-fine: rgba(23, 32, 44, 0.045);
+  --palace-shadow-floor: inset 0 0 90px 12px rgba(23, 32, 44, 0.07);
+}
+
+/*
+ * Blossom — evening sun through a rose curtain, with one dark berry in it.
+ */
+:root[data-theme="blossom"] {
+  color-scheme: light;
+
+  --palace-base: #f3eae8;
+  --palace-surface: #fbf5f3;
+  --palace-surface-2: #eadedb;
+
+  --palace-border: rgba(42, 26, 30, 0.1);
+  --palace-border-strong: rgba(42, 26, 30, 0.18);
+  --palace-border-control: rgba(42, 26, 30, 0.55);
+
+  --palace-text: #251a1c;
+  --palace-muted: #65545a;
+
+  --palace-accent: #8a3352;
+  --palace-accent-hover: #6d2540;
+  --palace-accent-dim: #bf8b9b;
+  --palace-accent-glow: rgba(138, 51, 82, 0.24);
+  --palace-on-accent: #fbf5f3;
+
+  --palace-danger: #a62a14;
+
+  --palace-shadow-raise:
+    0 1px 2px rgba(42, 26, 30, 0.08), 0 6px 20px -14px rgba(42, 26, 30, 0.3);
+  --palace-shadow-overlay: 0 32px 70px -24px rgba(42, 26, 30, 0.35);
+  --palace-shadow-spill:
+    0 0 0 1px rgba(138, 51, 82, 0.18), 0 10px 30px -18px rgba(42, 26, 30, 0.3);
+
+  --palette-brass: #6e5212;
+  --palette-oxblood: #80282f;
+  --palette-forest: #28533d;
+  --palette-ink: #2d4468;
+  --palette-plum: #5d3868;
+  --palette-umber: #704628;
+
+  --palace-selection: rgba(138, 51, 82, 0.18);
+  --palace-scrim: rgba(42, 26, 30, 0.45);
+
+  --palace-floor: #eee4e1;
+  --palace-floor-lit: rgba(255, 255, 255, 0.75);
+  --palace-floor-fall: rgba(42, 26, 30, 0.1);
+  --palace-rule: rgba(42, 26, 30, 0.06);
+  --palace-rule-fine: rgba(42, 26, 30, 0.045);
+  --palace-shadow-floor: inset 0 0 90px 12px rgba(42, 26, 30, 0.07);
 }
 
 /*
  * Accent themes — the colour of the light. Each is luminous enough in its own
  * theme to carry the label colour (--palace-on-accent) at WCAG AA in both of
- * its states. Lamp gold is the default and lives in :root above under the
- * historical key "brass" — the accent keys are persisted inside saved palaces,
- * so they outlive any repaint and must never be renamed to match a hue.
+ * its states. The default, under the historical key "brass", is whatever light
+ * the theme itself declares above, so it has no block here. The accent keys are
+ * persisted inside saved palaces, so they outlive any repaint and must never be
+ * renamed to match a hue.
  */
 :root[data-accent="copper"] {
   --palace-accent: #f0a05e;
@@ -256,35 +481,42 @@
  * The same three accents, driven down for daylight. Higher specificity than
  * the blocks above, so source order is irrelevant.
  *
- * The glow is repeated in each: the dark accent blocks match in either theme
- * and come after the parchment block, so leaving it out casts a dark-theme glow
- * into the daylight one.
+ * The glow is repeated in each: the dark accent blocks match in every theme and
+ * come after the light ones, so leaving it out casts a lamp's glow into a
+ * daylit room. A new light theme has to be added to all three lists; the
+ * contrast test fails if it is not.
  */
-:root[data-theme="parchment"][data-accent="copper"] {
+:root[data-theme="parchment"][data-accent="copper"],
+:root[data-theme="porcelain"][data-accent="copper"],
+:root[data-theme="blossom"][data-accent="copper"] {
   --palace-accent: #8a4a17;
   --palace-accent-hover: #6d3a11;
   --palace-accent-dim: #b5825a;
-  --palace-accent-glow: rgba(26, 24, 21, 0.2);
+  --palace-accent-glow: rgba(138, 74, 23, 0.24);
   --palace-shadow-spill:
     0 0 0 1px rgba(138, 74, 23, 0.18), 0 10px 30px -18px rgba(26, 24, 21, 0.3);
   --palace-selection: rgba(138, 74, 23, 0.2);
 }
 
-:root[data-theme="parchment"][data-accent="sage"] {
+:root[data-theme="parchment"][data-accent="sage"],
+:root[data-theme="porcelain"][data-accent="sage"],
+:root[data-theme="blossom"][data-accent="sage"] {
   --palace-accent: #1f5a4d;
   --palace-accent-hover: #164439;
   --palace-accent-dim: #6e9c91;
-  --palace-accent-glow: rgba(26, 24, 21, 0.2);
+  --palace-accent-glow: rgba(31, 90, 77, 0.24);
   --palace-shadow-spill:
     0 0 0 1px rgba(31, 90, 77, 0.18), 0 10px 30px -18px rgba(26, 24, 21, 0.3);
   --palace-selection: rgba(31, 90, 77, 0.2);
 }
 
-:root[data-theme="parchment"][data-accent="slate"] {
+:root[data-theme="parchment"][data-accent="slate"],
+:root[data-theme="porcelain"][data-accent="slate"],
+:root[data-theme="blossom"][data-accent="slate"] {
   --palace-accent: #3c4859;
   --palace-accent-hover: #2e3846;
   --palace-accent-dim: #7a8698;
-  --palace-accent-glow: rgba(26, 24, 21, 0.2);
+  --palace-accent-glow: rgba(60, 72, 89, 0.24);
   --palace-shadow-spill:
     0 0 0 1px rgba(60, 72, 89, 0.18), 0 10px 30px -18px rgba(26, 24, 21, 0.3);
   --palace-selection: rgba(60, 72, 89, 0.2);
@@ -328,6 +560,7 @@
 
   --color-on-accent: var(--palace-on-accent);
   --color-danger: var(--palace-danger);
+  --color-scrim: var(--palace-scrim);
 
   /* Depth, themed. `shadow-raise` on cards, `shadow-overlay` on dialogs,
      `shadow-spill` on a surface the light has reached. */
@@ -341,10 +574,12 @@
    * `text-[11px]` in twenty-three places. `5xl` is new: this identity carries
    * its screens on one large display line, and 3rem was not enough of a jump
    * from `3xl` to read as deliberate.
+   *
+   * Nothing is set below 12px at the default reading size.
    */
-  --text-2xs: 0.6875rem;
+  --text-2xs: 0.75rem;
   --text-2xs--line-height: 1.45;
-  --text-xs: 0.75rem;
+  --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.55;
@@ -378,24 +613,21 @@ html {
   color-scheme: dark;
 }
 
-/* Higher specificity than the rule above, so form controls, scrollbars and
-   the canvas the browser paints outside the app all follow the theme. */
-:root[data-theme="parchment"] {
-  color-scheme: light;
-}
-
 body {
   background-color: var(--palace-base);
   color: var(--palace-text);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* Syne's own figures are old-style: its 0, 1 and 2 are as short as an x, and
+     a count of 2 looked smaller than a count of 4. */
+  font-variant-numeric: lining-nums;
 }
 
 /* Counts, timestamps and coordinates line up in columns rather than shifting
    as their digits change. */
 .tabular {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 /*
@@ -489,12 +721,7 @@ body {
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(238, 234, 228, 0.22);
-  background-clip: padding-box;
-}
-
-:root[data-theme="parchment"] *::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(26, 24, 21, 0.3);
+  background-color: var(--palace-border-control);
   background-clip: padding-box;
 }
 
@@ -600,59 +827,29 @@ body {
  * any density, and no base64 payload in the stylesheet.
  */
 .palace-floor {
-  background-color: #121215;
+  background-color: var(--palace-floor);
   background-image:
     radial-gradient(
       120% 90% at 50% -10%,
-      rgba(240, 183, 117, 0.09),
+      var(--palace-floor-lit),
       transparent 62%
     ),
     radial-gradient(
       150% 130% at 50% 125%,
-      rgba(0, 0, 0, 0.62),
+      var(--palace-floor-fall),
       transparent 58%
     ),
     repeating-linear-gradient(
       to right,
-      rgba(238, 234, 228, 0.04) 0 1px,
+      var(--palace-rule) 0 1px,
       transparent 1px 56px
     ),
     repeating-linear-gradient(
       to bottom,
-      rgba(238, 234, 228, 0.04) 0 1px,
+      var(--palace-rule) 0 1px,
       transparent 1px 56px
     );
-  box-shadow: inset 0 0 140px 24px rgba(0, 0, 0, 0.45);
-}
-
-/*
- * The same floor in daylight: the pool of light becomes an open shutter, and
- * the ruling darkens instead of lightening.
- */
-:root[data-theme="parchment"] .palace-floor {
-  background-color: #ece6dc;
-  background-image:
-    radial-gradient(
-      120% 90% at 50% -10%,
-      rgba(255, 255, 255, 0.75),
-      transparent 62%
-    ),
-    radial-gradient(
-      150% 130% at 50% 125%,
-      rgba(26, 24, 21, 0.1),
-      transparent 58%
-    ),
-    repeating-linear-gradient(
-      to right,
-      rgba(26, 24, 21, 0.06) 0 1px,
-      transparent 1px 56px
-    ),
-    repeating-linear-gradient(
-      to bottom,
-      rgba(26, 24, 21, 0.06) 0 1px,
-      transparent 1px 56px
-    );
-  box-shadow: inset 0 0 90px 12px rgba(26, 24, 21, 0.07);
+  box-shadow: var(--palace-shadow-floor);
 }
 
 /*
@@ -679,26 +876,12 @@ body {
   background-image:
     repeating-linear-gradient(
       to right,
-      rgba(238, 234, 228, 0.03) 0 1px,
+      var(--palace-rule-fine) 0 1px,
       transparent 1px 28px
     ),
     repeating-linear-gradient(
       to bottom,
-      rgba(238, 234, 228, 0.03) 0 1px,
-      transparent 1px 28px
-    );
-}
-
-:root[data-theme="parchment"] .room-canvas-grain {
-  background-image:
-    repeating-linear-gradient(
-      to right,
-      rgba(26, 24, 21, 0.045) 0 1px,
-      transparent 1px 28px
-    ),
-    repeating-linear-gradient(
-      to bottom,
-      rgba(26, 24, 21, 0.045) 0 1px,
+      var(--palace-rule-fine) 0 1px,
       transparent 1px 28px
     );
 }
@@ -743,10 +926,10 @@ body {
  * pulls. Collapsing them removes movement while leaving opacity and colour
  * feedback intact — "less movement", not "no feedback".
  *
- * Exits are entrances-only for now: driving an exit needs the surface to stay
- * mounted after it closes, and the render-phase state update that requires did
- * not survive a production build — dialogs stopped opening at all. Left out
- * rather than shipped flaky.
+ * An exit is not driven by React. `components/ui/LeaveMotion.tsx` leaves a
+ * lifeless copy of the closing surface behind and marks it `data-leaving`; the
+ * rules at the end of this section play it out. The surface itself is gone at
+ * once, so nothing that waits for it to close waits for an animation.
  */
 @keyframes dialogIn {
   from {
@@ -779,12 +962,19 @@ body {
   }
 }
 
+@keyframes drawerIn {
+  from {
+    transform: translateX(calc(-1 * var(--motion-distance-full)));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* No end: it is the element's own opacity, which for a scrim may not be 1. */
 @keyframes fadeIn {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 
@@ -800,13 +990,20 @@ body {
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
-/* Page transition — every routed screen arrives the same way. */
+/*
+ * Page transition — every routed screen arrives the same way.
+ *
+ * Filled backwards only: held at its end, the animation would keep the whole
+ * screen on a layer of its own, where text is drawn less sharply. `isolate`
+ * keeps the stacking that layer used to provide.
+ */
 .page-enter {
-  animation: arrive var(--duration-arrive) var(--ease-out-deep) both;
+  isolation: isolate;
+  animation: arrive var(--duration-arrive) var(--ease-out-deep) backwards;
 }
 
 /*
@@ -818,7 +1015,17 @@ body {
  * `e2e/helpers.ts` waits for every finite animation to finish before scanning.
  */
 .arrive-item {
-  animation: arrive var(--duration-slow) var(--ease-out-deep) both;
+  animation: arrive var(--duration-slow) var(--ease-out-deep) backwards;
+  animation-delay: calc(var(--i, 0) * var(--motion-stagger));
+}
+
+/*
+ * The same, for things placed on a canvas. They come up out of the dark where
+ * they stand: a room or a card that slid into place would suggest that its
+ * place is not where it was left. Cap `--i` here too.
+ */
+.appear-item {
+  animation: fadeIn var(--duration-slow) var(--ease-out-quiet) backwards;
   animation-delay: calc(var(--i, 0) * var(--motion-stagger));
 }
 
@@ -832,6 +1039,9 @@ body {
 .motion-slide-over-in {
   animation: slideOverIn var(--duration-slow) var(--ease-out-deep);
 }
+.motion-drawer-in {
+  animation: drawerIn var(--duration-slow) var(--ease-out-deep);
+}
 .motion-fade-in {
   animation: fadeIn var(--duration-base) var(--ease-out-quiet);
 }
@@ -839,8 +1049,76 @@ body {
   animation: dialogIn var(--duration-base) var(--ease-out-quiet);
 }
 
+/* Departures: shorter than arrivals, and accelerating away. */
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sinkOut {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-distance-md) / 2)) scale(0.99);
+  }
+}
+@keyframes slideOverOut {
+  to {
+    /* All the way: under reduced motion it goes nowhere, and only fades. */
+    opacity: 0;
+    transform: translateX(var(--motion-distance-full));
+  }
+}
+@keyframes drawerOut {
+  to {
+    opacity: 0.6;
+    transform: translateX(calc(-1 * var(--motion-distance-full)));
+  }
+}
+
+[data-leaving] {
+  pointer-events: none;
+  animation: fadeOut var(--duration-quick) var(--ease-in-quiet) forwards;
+}
+[data-leaving].motion-slide-over-in {
+  animation: slideOverOut var(--duration-base) var(--ease-in-quiet) forwards;
+}
+[data-leaving].motion-menu-in,
+[data-leaving].motion-toast-in,
+[data-leaving] .motion-dialog-in {
+  animation: sinkOut var(--duration-quick) var(--ease-in-quiet) forwards;
+}
+[data-leaving] .motion-drawer-in {
+  animation: drawerOut var(--duration-quick) var(--ease-in-quiet) forwards;
+}
+[data-leaving] .motion-fade-in {
+  animation: none;
+}
+
 /*
- * The lamp travelling across the wordmark.
+ * A change of theme. The old ground is laid over the new one and lifted, so
+ * the room dims and comes up again instead of being swapped mid-glance — going
+ * from a dark theme to a light one was a flash. Added by `lib/prefs.ts`.
+ */
+.theme-veil {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast);
+  pointer-events: none;
+  animation: fadeOut var(--duration-arrive) var(--ease-out-quiet) forwards;
+}
+
+/* A placeholder breathes; it does not blink. */
+.placeholder {
+  animation: breathe 2.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/*
+ * The lamp passing behind the wordmark.
  *
  * The same idea as `.threshold`: the light is a pseudo-element at `z-index: -1`
  * inside an `isolation: isolate` context, so it stays out of the pointer path
@@ -849,29 +1127,28 @@ body {
  * clipped to them — `background-clip: text` needs a transparent fill colour,
  * which is exactly the thing the contrast scan reads.
  *
- * Long rest, short pass: the sweep takes about a fifth of the cycle and the
- * rest of it is still. A wordmark that pulses continuously is the kind of
- * movement you end up hiding, so the light behaves like a lamp someone walked
- * past rather than a loading indicator. Deliberately infinite —
+ * A round pool with no edge of its own, moved by `transform` and `opacity`
+ * alone, so the compositor carries it and nothing is repainted. It passes in
+ * about four seconds and rests for fourteen: something in the corner of the eye
+ * should be over before it is looked at. Deliberately infinite —
  * `e2e/helpers.ts` waits only on finite animations, so a looping decoration
  * does not stall the axe pass.
  */
-@keyframes lampSweep {
-  0%,
-  6% {
-    background-position: -60% 0;
+@keyframes lampPass {
+  0% {
     opacity: 0;
+    transform: translateX(-35%);
+  }
+  9% {
+    opacity: 0.55;
   }
   14% {
-    opacity: 1;
+    opacity: 0.55;
   }
-  26% {
-    opacity: 1;
-  }
-  34%,
+  23%,
   100% {
-    background-position: 160% 0;
     opacity: 0;
+    transform: translateX(75%);
   }
 }
 
@@ -884,19 +1161,18 @@ body {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -0.4rem -0.9rem;
-  border-radius: var(--radius-lg);
-  background-image: linear-gradient(
-    100deg,
-    transparent 38%,
-    var(--palace-accent-glow) 50%,
-    transparent 62%
+  top: -1.25rem;
+  bottom: -1.25rem;
+  left: 0;
+  width: 80%;
+  background-image: radial-gradient(
+    closest-side,
+    var(--palace-accent-glow),
+    transparent
   );
-  background-repeat: no-repeat;
-  background-size: 260% 100%;
   opacity: 0;
   pointer-events: none;
-  animation: lampSweep 8s var(--ease-out-quiet) infinite;
+  animation: lampPass 18s linear infinite;
 }
 
 /*
@@ -927,6 +1203,10 @@ body {
     animation: none;
     opacity: 0;
   }
+
+  .placeholder {
+    animation: none;
+  }
 }
 
 :root[data-reduce-motion="true"] {
@@ -943,4 +1223,8 @@ body {
 :root[data-reduce-motion="true"] .lamp-sweep::before {
   animation: none;
   opacity: 0;
+}
+
+:root[data-reduce-motion="true"] .placeholder {
+  animation: none;
 }

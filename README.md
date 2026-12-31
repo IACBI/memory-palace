@@ -46,7 +46,7 @@ saved as you type, and opens without a connection.
 - **Undo covers every change to your rooms and objects**, even deleting a whole room.
 - **It works offline**, and can be installed as an app.
 - **It works from the keyboard.** Press `?` to see every shortcut.
-- **It comes in two themes**: a dark one, Palace, and a light one, Parchment.
+- **It comes in six themes**, three dark and three light, or follows your system.
 
 <table>
   <tr>
@@ -58,6 +58,10 @@ saved as you type, and opens without a connection.
     <td align="center">The graph</td>
   </tr>
 </table>
+
+<img src="docs/images/themes.png" alt="The floor plan in four of the themes: Observatory, Grove, Porcelain and Blossom." width="100%">
+
+<p align="center">Four of the six themes: Observatory, Grove, Porcelain and Blossom</p>
 
 ### Requirements
 
@@ -146,7 +150,7 @@ kaydedilir ve internet olmadan da açılır.
 - **Odalarda ve nesnelerde yaptığınız her değişiklik geri alınabilir**, bütün bir odayı silmek dahil.
 - **İnternetsiz çalışır** ve uygulama olarak kurulabilir.
 - **Klavyeyle kullanılabilir.** Bütün kısayollar için `?` tuşuna basın.
-- **İki teması var**: koyu Palace ve açık Parchment.
+- **Altı teması var**, üçü koyu, üçü açık. İsterseniz sisteminizin ayarına da uyar.
 
 <table>
   <tr>
@@ -158,6 +162,10 @@ kaydedilir ve internet olmadan da açılır.
     <td align="center">Graf</td>
   </tr>
 </table>
+
+<img src="docs/images/themes.png" alt="Kat planı dört temada: Observatory, Grove, Porcelain ve Blossom." width="100%">
+
+<p align="center">Altı temadan dördü: Observatory, Grove, Porcelain ve Blossom</p>
 
 ### Gereksinimler
 

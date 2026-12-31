@@ -145,7 +145,7 @@ export const ROUTES = [
  * Anything measured mid-flight is wrong in two different ways: entrance
  * animations fade opacity up from 0, which axe scores as a contrast failure,
  * and they arrive on `scale(0.98)`, which makes a 44px control measure 43.5px.
- * Infinite animations — the skeleton shimmers — never finish, so they are
+ * Infinite animations, such as a placeholder breathing, never finish, so they are
  * excluded rather than waited on.
  */
 export async function waitForAnimations(page: Page) {

@@ -57,7 +57,8 @@ export function QuickAdd() {
           }}
           placeholder="Quick add an object…"
           aria-label="New object title"
-          className="flex-1"
+          // Only once it shares a row: in a column, `flex-1` is a height of 0.
+          className="sm:flex-1"
         />
         <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
           <Select

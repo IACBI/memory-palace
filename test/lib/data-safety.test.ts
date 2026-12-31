@@ -232,6 +232,43 @@ describe("two tabs on one palace", () => {
     expect(copies[1]).toContain('"i":4');
   });
 
+  it("never saves over a document it could not read", async () => {
+    stopFollowing = followOtherTabs();
+    store().createRoom({ name: "Mine" });
+    window.localStorage.setItem(STORAGE_KEY, "{ from a newer build");
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
+    await settle();
+    // Something behind the recovery screen that is still open.
+    store().updateRoom(room.id, { name: "Late" });
+    await settle();
+
+    expect(store().hydrationState).toBe("error");
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(
+      "{ from a newer build",
+    );
+    expect(
+      backupKeys().some((key) =>
+        window.localStorage.getItem(key)!.includes('"Mine"'),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not take fifty changes in the other tab for lost work", async () => {
+    stopFollowing = followOtherTabs();
+    store().updateRoom(room.id, { name: "Before" });
+    await settle();
+    const later = (minutes: number) =>
+      new Date(Date.now() + minutes * 60_000).toISOString();
+    await saveFromAnotherTab({
+      ...stored(),
+      rooms: [{ ...store().rooms[0], updatedAt: later(60) }],
+      activity: Array.from({ length: 50 }, (_, i) =>
+        makeActivity({ at: later(60 - i) }),
+      ),
+    });
+    expect(useToastStore.getState().toasts).toEqual([]);
+  });
+
   it("takes a real deletion in the other tab without comment", async () => {
     stopFollowing = followOtherTabs();
     await saveFromAnotherTab(
@@ -271,6 +308,8 @@ describe("two tabs on one palace", () => {
       "Last thing I did",
     );
     expect(stored().rooms.map((r) => r.name)).toEqual(["Theirs"]);
+    // Otherwise the next test would start on a page that is going away.
+    window.dispatchEvent(new Event("pageshow"));
   });
 
   it("leaves the first-run screen when another tab has made the choice", async () => {
@@ -360,6 +399,21 @@ describe("a damaged palace", () => {
     expect(store().repairs).toEqual([]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
     expect(backupKeys()).toEqual([]);
+  });
+
+  it("separates two objects that share an id, which would go together", async () => {
+    const room = makeRoom();
+    const twin = makeObject({ roomId: room.id, title: "One" });
+    put(
+      makePalaceData({
+        rooms: [room],
+        objects: [twin, { ...twin, title: "Two" }],
+      }),
+    );
+    await store().hydrate();
+    expect(backupKeys()).toHaveLength(1);
+    store().deleteObject(store().objects[0].id);
+    expect(store().objects.map(({ title }) => title)).toEqual(["Two"]);
   });
 
   it("refuses to open a palace it could not first copy", async () => {

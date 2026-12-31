@@ -116,6 +116,7 @@ async function precacheDocument(cache, url) {
   // Past the HTTP cache: Pages lets a document be reused for ten minutes, so
   // right after a deploy this would store the previous build's HTML.
   const response = await fetch(url, { cache: "no-cache" });
+  if (response.status >= 500) throw new Error(`${url}: ${response.status}`);
   if (!response.ok) return;
 
   const html = await response.clone().text();
@@ -123,8 +124,14 @@ async function precacheDocument(cache, url) {
   for (const [, href] of html.matchAll(ASSET_PATTERN)) {
     assets.add(new URL(href, url).href);
   }
-  await Promise.all(
-    [...assets].map((asset) => cache.add(asset).catch(() => undefined)),
+  const stored = await Promise.allSettled(
+    [...assets].map(async (asset) => {
+      // Hashed names, so one that is here from an earlier try is still right.
+      if (await cache.match(asset)) return;
+      const answer = await fetch(asset);
+      if (answer.ok) await cache.put(asset, answer);
+      else if (answer.status >= 500) throw new Error(`${asset}: failed`);
+    }),
   );
 
   // Last, so that a document found in the cache has its assets there too. And
@@ -136,12 +143,16 @@ async function precacheDocument(cache, url) {
       ? new Response(html, { headers: response.headers })
       : response,
   );
+
+  const failed = stored.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
 }
 
 /**
  * Precaches a list of shell paths. Individual failures are tolerated.
  *
- * Resolves to whether every path was answered, even if with a 404.
+ * Resolves to whether every path and all it loads was answered, even if with a
+ * 404. Anything less is tried again on the next visit.
  */
 async function precacheAll(paths) {
   const cache = await caches.open(CACHE);

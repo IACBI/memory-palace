@@ -1,5 +1,6 @@
 "use client";
 
+import { roomHref } from "@/lib/room-href";
 import Link from "next/link";
 import { Move, Pencil, Trash2 } from "lucide-react";
 import type { KnowledgeObject, Room } from "@/lib/types";
@@ -37,6 +38,7 @@ export function RoomChamber({
   onArrange,
   arrange,
   drag,
+  index,
 }: {
   room: Room;
   objects: KnowledgeObject[];
@@ -47,6 +49,8 @@ export function RoomChamber({
   arrange: ArrangeControls | null;
   /** Set while this room is the one being dragged. */
   drag: PlanDrag | null;
+  /** Position on the plan, for the staggered arrival. Cap it at the call site. */
+  index: number;
 }) {
   const color = paletteColor(room.palette);
   const wash = paletteTint(room.palette, "wash");
@@ -58,11 +62,12 @@ export function RoomChamber({
   return (
     <div
       className={cn(
-        "threshold group relative flex flex-col overflow-hidden rounded-lg border [container-type:size] border-border-hair p-3 transition-quiet hover:border-border-strong hover:shadow-raise sm:p-4",
+        "threshold appear-item group relative flex flex-col overflow-hidden rounded-lg border [container-type:size] border-border-hair p-3 transition-quiet hover:border-border-strong hover:shadow-raise sm:p-4",
         drag && "z-[var(--z-sticky)] shadow-overlay",
       )}
       style={
         {
+          ["--i" as string]: index,
           gridColumn: `${x + 1} / span ${w}`,
           gridRow: `${y + 1} / span ${h}`,
           // Carried over its neighbours, it has to hide what is under it.
@@ -79,19 +84,23 @@ export function RoomChamber({
     >
       {arrange ? null : (
         <Link
-          href={`/room?r=${room.id}`}
+          href={roomHref(room.id)}
           className="absolute inset-0 z-0 rounded-lg focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
           aria-label={`Open ${room.name}`}
           data-room-focus={room.id}
         />
       )}
 
-      {/* Where the objects sit inside the room, in miniature. */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden>
+      {/* Where the objects sit inside the room, in miniature: in the space the
+          text leaves, and not at all in a room too short to have any. */}
+      <div
+        className="pointer-events-none absolute inset-x-5 top-36 bottom-12 [@container(max-height:12rem)]:hidden"
+        aria-hidden
+      >
         {previews.map((object) => (
           <span
             key={object.id}
-            className="absolute h-1.5 w-1.5 rounded-full opacity-45 transition-quiet group-hover:opacity-80"
+            className="absolute h-1.5 w-1.5 -translate-1/2 rounded-full opacity-50 transition-quiet group-hover:opacity-80"
             style={{
               left: `${object.position.x}%`,
               top: `${object.position.y}%`,

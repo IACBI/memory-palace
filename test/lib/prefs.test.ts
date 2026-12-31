@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyDisplayPrefs,
   DEFAULT_PREFS,
@@ -7,7 +7,7 @@ import {
   toDisplayPrefs,
   writeDisplayPrefs,
 } from "@/lib/prefs";
-import { DEFAULT_SETTINGS } from "@/lib/settings";
+import { DEFAULT_SETTINGS, THEME_PAINT } from "@/lib/settings";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -40,6 +40,36 @@ describe("display prefs", () => {
     expect(root.dataset.accent).toBe("sage");
     expect(root.dataset.textSize).toBe("large");
     expect(root.dataset.reduceMotion).toBe("true");
+  });
+
+  it("tints the browser's own bar, and veils a change of theme", () => {
+    // What Next writes, and writes again on every navigation.
+    document.head.innerHTML = '<meta name="theme-color" content="#123456">';
+    const bar = () =>
+      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
+        .content;
+    const veils = () => document.querySelectorAll(".theme-veil").length;
+
+    // The first theme is what the page opens in; there is nothing to fade from.
+    applyDisplayPrefs({ ...DEFAULT_PREFS, theme: "observatory" });
+    expect(bar()).toBe(THEME_PAINT.observatory.ground);
+    expect(veils()).toBe(0);
+
+    applyDisplayPrefs({
+      ...DEFAULT_PREFS,
+      theme: "observatory",
+      accent: "sage",
+    });
+    expect(veils()).toBe(0);
+
+    vi.useFakeTimers();
+    applyDisplayPrefs({ ...DEFAULT_PREFS, theme: "blossom" });
+    expect(bar()).toBe(THEME_PAINT.blossom.ground);
+    expect(veils()).toBe(1);
+    vi.runAllTimers();
+    expect(veils()).toBe(0);
+    vi.useRealTimers();
+    document.head.innerHTML = "";
   });
 
   it("round-trips through the mirror key", () => {
@@ -108,7 +138,7 @@ describe("bootstrap script", () => {
   });
 
   it("resolves an auto theme against the system preference", () => {
-    // The stylesheet only knows `palace` and `parchment`; `auto` must never
+    // The stylesheet only knows concrete themes; `auto` must never
     // reach the element or every token would need writing twice.
     stubMatchMedia(true);
     writeDisplayPrefs({ ...DEFAULT_PREFS, theme: "auto" });

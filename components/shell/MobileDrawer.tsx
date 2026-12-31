@@ -5,7 +5,9 @@ import { createPortal } from "react-dom";
 import { Menu as MenuIcon, X } from "lucide-react";
 import { SidebarContent } from "@/components/shell/SidebarContent";
 import { IconButton } from "@/components/ui/IconButton";
+import { LeaveMotion } from "@/components/ui/LeaveMotion";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { useDismissable } from "@/lib/hooks/use-dismissable";
 
 /**
@@ -25,7 +27,11 @@ import { useDismissable } from "@/lib/hooks/use-dismissable";
  * one `<nav aria-label="Main">` in the document at a time.
  */
 export function MobileDrawer() {
-  const [open, setOpen] = useState(false);
+  const [pressed, setOpen] = useState(false);
+  // The sidebar takes over at `md`. Only hidden by CSS, an open drawer would
+  // still count as a dialog, and hold the focus and the first Escape.
+  const wide = useMediaQuery("(min-width: 48rem)");
+  const open = pressed && !wide;
   const panelRef = useFocusTrap<HTMLDivElement>(open);
   useDismissable(open, () => setOpen(false));
 
@@ -44,14 +50,15 @@ export function MobileDrawer() {
       {open
         ? createPortal(
             <div className="fixed inset-0 z-[var(--z-overlay)] md:hidden">
+              <LeaveMotion />
               <div
-                className="motion-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
+                className="motion-fade-in absolute inset-0 bg-scrim"
                 onClick={() => setOpen(false)}
                 aria-hidden
               />
               <div
                 ref={panelRef}
-                className="motion-dialog-in relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border-strong bg-surface"
+                className="motion-drawer-in relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border-strong bg-surface"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Navigation"

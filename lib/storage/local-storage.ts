@@ -70,6 +70,10 @@ function isOneOf<T extends readonly string[]>(
   return isString(value) && (options as readonly string[]).includes(value);
 }
 
+function hasUniqueIds(items: readonly { id: string }[]): boolean {
+  return new Set(items.map((item) => item.id)).size === items.length;
+}
+
 function validateRoom(value: unknown): Room | null {
   if (!isRecord(value)) return null;
   const pos = value.position;
@@ -440,7 +444,11 @@ export class LocalStorageAdapter implements StorageAdapter {
     const data = validatePalaceData(parsed);
     // Readable is not enough for a room: one off the grid cannot be arranged,
     // and every later save would carry it along.
-    if (data?.rooms.every((room) => isOnPlan(room.position))) {
+    if (
+      data?.rooms.every((room) => isOnPlan(room.position)) &&
+      // Every change is made by id: two that share one change, and go, together.
+      [data.rooms, data.objects, data.connections].every(hasUniqueIds)
+    ) {
       // The damage has been repaired over there, and that copy may be the only
       // original left.
       this.followingCopy = null;

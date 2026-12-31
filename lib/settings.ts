@@ -3,13 +3,14 @@ import {
   TEXT_SIZE_KEYS,
   THEME_KEYS,
   type AccentKey,
+  type PaintedTheme,
   type PalaceSettings,
   type TextSize,
   type ThemeKey,
 } from "@/lib/types";
 
-/** Accent themes, in display order. All muted and atmospheric — each is
- *  luminous enough to carry dark button text at WCAG AA. */
+/** Accent themes, in display order. Each carries a button label at WCAG AA in
+ *  every theme. */
 export const ACCENTS = ACCENT_KEYS;
 
 /** Reading sizes, in ascending order. */
@@ -19,36 +20,110 @@ export const TEXT_SIZES = TEXT_SIZE_KEYS;
 export const THEMES = THEME_KEYS;
 
 export const THEME_META: Record<ThemeKey, { label: string; hint: string }> = {
-  auto: { label: "Auto", hint: "Follow the system" },
-  palace: { label: "Palace", hint: "Lamplit dark" },
-  parchment: { label: "Parchment", hint: "Warm daylight" },
+  auto: { label: "Auto", hint: "Palace or Parchment, as your system is set" },
+  palace: { label: "Palace", hint: "Graphite, by lamplight" },
+  observatory: { label: "Observatory", hint: "Night blue, by moonlight" },
+  grove: { label: "Grove", hint: "Deep green, under leaves" },
+  parchment: { label: "Parchment", hint: "Warm plaster in daylight" },
+  porcelain: { label: "Porcelain", hint: "Cool white with cobalt" },
+  blossom: { label: "Blossom", hint: "Pale rose with dark berry" },
 };
 
 /**
- * The accent picker's dots and names.
+ * The few colours of each theme that are needed while another one is on: for
+ * the miniatures in Settings, and for the browser's own bar.
  *
- * The keys are storage identifiers and never change — they are persisted in
- * every saved palace. The labels and swatches describe what the accent
- * currently *looks like*, so they do change when the palette is re-hued, and
- * the two are allowed to disagree — `brass` was labelled "Periwinkle"
- * throughout the Observatory identity, because naming a dot "Brass" while
- * painting it blue is the one thing that would actually confuse someone.
- *
- * Under Eşik all four happen to match their keys again. That is a coincidence
- * of this repaint, not a rule to start relying on: re-hue the values freely
- * and rename the labels to follow, but never rename a key.
- *
- * `swatch` must track `--palace-accent` for that key in the dark theme (see
- * `app/globals.css`); it is a literal because this renders as an inline style
- * on a control that has no `[data-accent]` of its own to inherit from.
+ * Copies of `--palace-base`, `-surface`, `-text` and `-accent`. A custom
+ * property only holds the value of the current theme, so these cannot be read
+ * from the page; `test/lib/contrast.test.ts` keeps them equal.
  */
-export const ACCENT_META: Record<AccentKey, { label: string; swatch: string }> =
+export const THEME_PAINT: Record<
+  PaintedTheme,
   {
-    brass: { label: "Brass", swatch: "#f0b775" },
-    copper: { label: "Copper", swatch: "#f0a05e" },
-    sage: { label: "Sage", swatch: "#8fd3ba" },
-    slate: { label: "Slate", swatch: "#b0bccd" },
+    light: boolean;
+    ground: string;
+    surface: string;
+    text: string;
+    accent: string;
+  }
+> = {
+  palace: {
+    light: false,
+    ground: "#0f0f11",
+    surface: "#17171a",
+    text: "#eeeae4",
+    accent: "#f0b775",
+  },
+  observatory: {
+    light: false,
+    ground: "#0e131c",
+    surface: "#151b27",
+    text: "#e4e9f1",
+    accent: "#a8c1ee",
+  },
+  grove: {
+    light: false,
+    ground: "#0e1310",
+    surface: "#151c18",
+    text: "#e7ebe3",
+    accent: "#bccf90",
+  },
+  parchment: {
+    light: true,
+    ground: "#f1ece3",
+    surface: "#faf6ef",
+    text: "#1a1815",
+    accent: "#8a4f16",
+  },
+  porcelain: {
+    light: true,
+    ground: "#ecf0f4",
+    surface: "#f8fafc",
+    text: "#17202b",
+    accent: "#2a5594",
+  },
+  blossom: {
+    light: true,
+    ground: "#f3eae8",
+    surface: "#fbf5f3",
+    text: "#251a1c",
+    accent: "#8a3352",
+  },
+};
+
+/**
+ * The accents' names, and the colour each has in a dark and in a light theme.
+ *
+ * The keys are storage identifiers and never change: they are persisted in
+ * every saved palace. `brass`, the default, stands for the light a theme brings
+ * with it, so it has no colour of its own here and is not called brass.
+ *
+ * The rest are copies of `--palace-accent`, for the reason given above, and
+ * kept equal by the same test.
+ */
+const ACCENT_META: Record<
+  AccentKey,
+  { label: string; dark?: string; light?: string }
+> = {
+  brass: { label: "The theme's own" },
+  copper: { label: "Copper", dark: "#f0a05e", light: "#8a4a17" },
+  sage: { label: "Sage", dark: "#8fd3ba", light: "#1f5a4d" },
+  slate: { label: "Slate", dark: "#b0bccd", light: "#3c4859" },
+};
+
+/** An accent as it looks in a theme, with a colour that is legible on it. */
+export function accentPaint(
+  accent: AccentKey,
+  theme: PaintedTheme,
+): { label: string; swatch: string; on: string } {
+  const paint = THEME_PAINT[theme];
+  const { label, dark, light } = ACCENT_META[accent];
+  return {
+    label,
+    swatch: (paint.light ? light : dark) ?? paint.accent,
+    on: paint.light ? paint.surface : "#17130d",
   };
+}
 
 export const TEXT_SIZE_META: Record<TextSize, { label: string }> = {
   small: { label: "Small" },

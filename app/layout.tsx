@@ -76,9 +76,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // The browser chrome follows the theme. These are the system-preference
-  // colours — --palace-base in each theme; the in-app override is applied by
-  // CSS `color-scheme` on :root.
+  // What Auto resolves to, until the palace is read. From then on
+  // `applyDisplayPrefs` puts the chosen theme's own tag ahead of these.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f1ece3" },
     { media: "(prefers-color-scheme: dark)", color: "#0f0f11" },

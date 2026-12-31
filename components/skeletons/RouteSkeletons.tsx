@@ -142,7 +142,7 @@ export function GraphSkeleton() {
       <div className="h-full w-full overflow-hidden">
         <svg
           viewBox="0 0 960 520"
-          className="h-full w-full animate-pulse"
+          className="placeholder h-full w-full"
           role="presentation"
         >
           {links.map(([a, b], i) => (

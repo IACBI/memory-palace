@@ -29,7 +29,7 @@ import { HydrationGate } from "@/components/providers/HydrationGate";
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-screen bg-ground text-text">
+    <div className="relative flex min-h-svh bg-ground text-text">
       {/*
         The one light in the room, made literal: a single warm pool at the top
         of the viewport that everything else is lit by. Fixed and painted once

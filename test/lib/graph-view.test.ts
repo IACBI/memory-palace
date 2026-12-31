@@ -29,6 +29,23 @@ describe("fitTransform", () => {
     const { k } = fitTransform([{ x: 0 }, { x: 3000 }], VIEW, CENTRE)!;
     expect(clampZoom(k)).toBe(k);
   });
+
+  it("keeps clear of what floats over the canvas", () => {
+    const points = [
+      { x: -900, y: -500 },
+      { x: 900, y: 500 },
+    ];
+    const insets = { top: 100, right: 250, bottom: 0, left: 0 };
+    const { x, y, k } = fitTransform(points, VIEW, CENTRE, insets)!;
+    for (const point of points) {
+      const across = point.x * k + x - CENTRE.x;
+      const down = point.y * k + y - CENTRE.y;
+      expect(across).toBeGreaterThan(-VIEW.w / 2);
+      expect(across).toBeLessThan(VIEW.w / 2 - insets.right);
+      expect(down).toBeGreaterThan(-VIEW.h / 2 + insets.top);
+      expect(down).toBeLessThan(VIEW.h / 2);
+    }
+  });
 });
 
 describe("stepAround", () => {

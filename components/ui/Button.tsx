@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 type Variant = "primary" | "ghost" | "danger";
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-md font-sans text-nowrap font-medium tracking-tight transition-quiet focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45";
+  "inline-flex items-center justify-center gap-2 rounded-md font-sans text-nowrap font-medium tracking-tight transition-quiet active:translate-y-px focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45";
 
 const VARIANTS: Record<Variant, string> = {
   /** The lit control. `shadow-spill` is the warm pool the accent throws. */

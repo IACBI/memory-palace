@@ -1,3 +1,4 @@
+import { roomHref } from "@/lib/room-href";
 import Link from "next/link";
 import { RoomIcon } from "@/components/RoomIcon";
 import { paletteColor, paletteTint, thresholdVars } from "@/lib/palette";
@@ -36,7 +37,7 @@ export function RoomThreshold({
       style={{ ["--i" as string]: index } as React.CSSProperties}
     >
       <Link
-        href={`/room?r=${room.id}`}
+        href={roomHref(room.id)}
         className="threshold group flex items-center gap-4 rounded-md py-3.5 pr-4 pl-5 transition-quiet hover:bg-surface/60"
         style={thresholdVars(room.palette) as React.CSSProperties}
       >

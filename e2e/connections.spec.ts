@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { objectCards, openFirstRoom, openPalace } from "./helpers";
+import {
+  objectCards,
+  openFirstRoom,
+  openPalace,
+  waitForAnimations,
+} from "./helpers";
 
 /**
  * The product sells itself as a *spatial* tool, but until this the only way to
@@ -22,6 +27,8 @@ async function openRoomCanvas(page: Page) {
   expect(await objectCards(page).count()).toBeGreaterThan(1);
   // The layer needs the canvas measured before it can draw anything.
   await expect(hitTargets(page).first()).toBeAttached();
+  // A room slides into place, by more than half the width of a curve's target.
+  await waitForAnimations(page);
 }
 
 /**

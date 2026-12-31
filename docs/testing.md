@@ -31,7 +31,7 @@ pull request instead of loosening it. The same goes for lint rules.
 `test/components` covers the components with logic of their own.
 
 Two of them guard rules rather than features. `contrast.test.ts` reads the
-colours out of the stylesheet and measures them. `palette.test.ts` searches the
+colours of every theme out of the stylesheet and measures them. `palette.test.ts` searches the
 source for a mistake that makes a colour vanish without an error.
 
 ## Browser tests

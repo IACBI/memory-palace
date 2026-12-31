@@ -17,6 +17,10 @@ export function UndoShortcuts() {
       if (!(event.metaKey || event.ctrlKey)) return;
       if (event.key.toLowerCase() !== "z") return;
       if (isEditingText(event.target)) return;
+      // The page behind a dialog is not what the reader is looking at. The
+      // object editor is the exception: its changes are the ones to undo.
+      if (document.querySelector('[aria-modal="true"]:not([data-undo-inside])'))
+        return;
 
       event.preventDefault();
       const store = usePalaceStore.getState();

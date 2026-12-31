@@ -73,8 +73,10 @@ export function createPersistence(
 ): Persistence {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let held = false;
+  /** Between `pagehide` and a return from the back-forward cache. */
+  let leaving = false;
 
-  const write = async (leaving = false): Promise<void> => {
+  const write = async (last = false): Promise<void> => {
     try {
       await adapter.save(snapshot());
       useSaveStatus.getState().setStatus("saved", Date.now());
@@ -83,7 +85,7 @@ export function createPersistence(
       // throw here would surface as an unhandled rejection with no handler.
       // The status is the channel the UI listens on.
       if (error instanceof StorageConflictError) {
-        onConflict(leaving);
+        onConflict(last);
         return;
       }
       const failure = isQuotaError(error)
@@ -112,8 +114,8 @@ export function createPersistence(
     // The editor commits its last keystrokes from its own page-hide listener,
     // which runs after ours. A hidden page may be killed before a timer fires.
     if (
-      typeof document !== "undefined" &&
-      document.visibilityState === "hidden"
+      leaving ||
+      (typeof document !== "undefined" && document.visibilityState === "hidden")
     ) {
       cancel();
       void write(true);
@@ -140,19 +142,29 @@ export function createPersistence(
     cancel();
     void write(true);
   };
+  const onPageHide = () => {
+    // Not every browser calls a page hidden by the time it unloads one.
+    leaving = true;
+    flushOnHide();
+  };
+  const onPageShow = () => {
+    leaving = false;
+  };
   const flushIfHidden = () => {
     if (document.visibilityState === "hidden") flushOnHide();
   };
 
   if (typeof window !== "undefined") {
-    window.addEventListener("pagehide", flushOnHide);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     // Fired at the document; reaches window because it bubbles.
     window.addEventListener("visibilitychange", flushIfHidden);
   }
 
   const dispose = (): void => {
     if (typeof window === "undefined") return;
-    window.removeEventListener("pagehide", flushOnHide);
+    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pageshow", onPageShow);
     window.removeEventListener("visibilitychange", flushIfHidden);
   };
 

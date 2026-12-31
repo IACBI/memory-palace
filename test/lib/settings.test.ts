@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ACCENTS, DEFAULT_SETTINGS, normalizeSettings } from "@/lib/settings";
+import {
+  ACCENTS,
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  THEMES,
+} from "@/lib/settings";
 
 describe("normalizeSettings", () => {
   it("returns the defaults for null and undefined", () => {
@@ -15,6 +20,15 @@ describe("normalizeSettings", () => {
     for (const accent of ACCENTS) {
       expect(normalizeSettings({ accent }).accent).toBe(accent);
     }
+  });
+
+  it("keeps every valid theme, and falls back for an unknown one", () => {
+    for (const theme of THEMES) {
+      expect(normalizeSettings({ theme }).theme).toBe(theme);
+    }
+    expect(normalizeSettings({ theme: "neon" as never }).theme).toBe(
+      DEFAULT_SETTINGS.theme,
+    );
   });
 
   it("falls back to the default accent for an unknown value", () => {

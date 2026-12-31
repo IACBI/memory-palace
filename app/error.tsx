@@ -21,7 +21,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
+    <div className="flex min-h-[70svh] flex-col items-center justify-center px-6 text-center">
       <span className="mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-border-hair bg-surface-2 text-danger">
         <TriangleAlert size={26} strokeWidth={1.5} aria-hidden />
       </span>
